@@ -4,6 +4,19 @@
 
 The decoder can now retain a 384-token prefix across requests. On the shared-prefix CPU fixture, 99 of 100 requests hit the cache and the engine skipped prefill for 38,016 of 51,443 input tokens (73.9%). All 300 generated IDs (three per request) matched the uncached small Qwen3 reference, both cold and primed. A matched RTX 3090 harness records hit rates, client throughput and latency, and peak allocated and reserved GPU memory. GPU measurements are pending. [Cache experiment](experiments/prefix/README.md)
 
+### How often does a prefix return before eviction?
+
+Each of 36 CPU scenarios replayed 5,000 sequential requests from a cold cache. With eight distinct prefixes, changing the request order or cache capacity produced these results:
+
+| Traffic across eight prefixes | Cache entries | Request hit rate | Input tokens reused | Evictions |
+|---|---:|---:|---:|---:|
+| Fixed rotation | 4 | 0.00% | 0.00% | 4,996 |
+| Uniform random | 4 | 50.44% | 37.83% | 2,474 |
+| Two prefixes share 80% of selection probability | 4 | 85.04% | 63.78% | 744 |
+| Fixed rotation | 8 | 99.84% | 74.88% | 0 |
+
+In fixed rotation, seven other prefixes arrive before the first one returns. Four entries evict it too soon. Eight entries retain every prefix after its first miss. Each hit reuses 384 of 512 input tokens, giving a 75% token-reuse ceiling. [All 36 results](experiments/prefix/cpu_sweep.csv) · [Reproduce the sweep](experiments/prefix/cpu_sweep.py)
+
 [Innovation and research breakthroughs](docs/innovation-research-breakthroughs.md) · [Four-way engine comparison and Inkling experiment](experiments/comparison/README.md)
 
 ## v0.4.0 burst scheduling
