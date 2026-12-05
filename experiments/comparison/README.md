@@ -1,0 +1,44 @@
+# Four-way RTX 3090 burst comparison
+
+The two runtime adapters and the two lab policies share one client, binary prompt codec, four SSH upload lanes, and a streamed binary response. The timer starts before prompt serialization. Each engine receives the pinned BF16 Qwen3-0.6B checkpoint, greedy decoding, model EOS, and the same 100 seed-0 requests (50,530 input IDs). The v0.3 policy retains its own shortest-first ordering. Prefix caching and speculative decoding are off. Each measured burst follows a disjoint seed-77 warmup on a fresh engine. A balanced rotation uses each engine once per block and balances positions over four blocks. Historical release runs used different warmups.
+
+## Local verification
+
+From the repository root with the pinned huang-reference submodule and NumPy installed:
+
+    python experiments/comparison/smoke.py
+    python experiments/comparison/compare.py --dry-run --blocks 4 --out results/3090
+    python experiments/comparison/prefix_opportunity.py
+
+The smoke test sends the complete seeded burst over four loopback sockets, exercises the worker with multi-token chunks and EOS, and checks the reporting code against archived v0.4.0 client measurements. Actual runtime imports, CUDA kernels and the new GPU adapters need a hardware smoke run. The loopback timings are excluded from performance results.
+
+## Worker preparation on a funded pod
+
+Use one SSH-accessible RTX 3090 for the entire matrix. Prepare the custom engine and /tmp/final/.venv from the [v0.4 reproduction guide](../v04/README.md). Copy this branch's wire.py, burst_policy.py, qwen_compact.py and qwen_kernels.py to /tmp. Copy experiments/comparison/worker.py to /tmp/comparison_worker.py. The upstream bench package must exist under /tmp/final. On a compatible Linux/CUDA image prepare separate environments, for example:
+
+    python3.12 -m venv /tmp/vllm-venv
+    /tmp/vllm-venv/bin/pip install vllm==0.11.0
+    python3.12 -m venv /tmp/sglang-venv
+    /tmp/sglang-venv/bin/pip install sglang==0.5.6
+
+Use a driver compatible with the installed wheels and Ampere-capable attention kernels. Record the image digest, GPU, power limit, driver and pip freeze from all three environments with the results. SGLang uses Triton attention. The pinned releases are starting configurations for this Qwen experiment. Record any compatibility changes before collecting all four rows. The external workers reserve stdout for binary data and route framework logs to stderr.
+
+## Run and report
+
+    python experiments/comparison/compare.py --host USER@HOST --port PORT --key KEY --known-hosts HOSTS --blocks 1 --out results/gpu-smoke
+    python experiments/comparison/compare.py --host USER@HOST --port PORT --key KEY --known-hosts HOSTS --blocks 8 --out results/3090
+    python experiments/comparison/compare.py --report --blocks 8 --out results/3090
+
+Use a fresh results directory for each run. All four rows must pass the one-block smoke, including EOS/length validation. The report computes generated IDs per second through final client receipt, p50 and p99 first-token time from simultaneous arrival, pooled p99 gap between successive receipts **within each request**, and generated count. Each summary cell is the median across bursts. Traces preserve request IDs, output IDs and client receipt times. Tokens received in one frame share a timestamp. The external worker records native chunk sizes to expose coalescing. This measures engines behind the same streaming adapter rather than their HTTP production stacks.
+
+## Prefix-cache experiment
+
+Our decoder reuses each active request's KV history and returns its slot at completion. It does not retain prompt-prefix blocks for future requests. The standalone opportunity scan counts exact 16-token block prefixes available from *prior* requests, assuming ordered sequential processing, unlimited capacity and no evictions. Random seed-0 prompts have zero reusable blocks. With a shared 384-token prefix the ceiling is 38,016 reusable input tokens out of 51,443. Simultaneous arrivals may have lower reuse before any request publishes a cache entry.
+
+For a cache implementation, begin with immutable shared prefix blocks, reference counts for live readers, and private suffix storage. Include model revision and position context in the cache identity. Verify first-token logits and greedy outputs against cache-off runs before timing. For warm trials prime the common prefix once with a distinct suffix. Measure actual reused prompt tokens / total prompt tokens, requests with a hit / total requests, evictions, peak VRAM and all four latency/throughput metrics. Keep the uncached random burst as the control.
+
+## Inkling 2 Mini on B300 or H200
+
+Start with a single B300, TP=1, pinned Inkling-capable vLLM build and a pinned checkpoint. The published recipe also reports H200 verification. The model uses looped MoE layers, per-pass state and mixed NVFP4/MXFP8 weights. A Qwen-specific decoder port would need new model support; scheduler experiments can start on the upstream runtime. [Model card](https://huggingface.co/thinkingmachines/Inkling-2-Mini) · [vLLM recipe](https://recipes.vllm.ai/thinkingmachines/Inkling-2-Mini)
+
+Use inkling.sh with the recipe-compatible environment, separate from the RTX 3090 environments. Set INKLING_REVISION to a model commit. Run baseline in one shell and bench in a second with RESULT_DIR set. Stop the baseline, run dspark, and repeat bench with a new directory. Warm each server before recording trials. The script uses realistic SPEED-Bench chat prompts because draft acceptance depends on content. Compare concurrency 1 and 16, report generated counts, draft acceptance, quality checks, output tok/s and first-token latency. Chat streaming can bundle verified speculative tokens; describe client ITL using the upstream benchmark's chunk semantics. For a hardware comparison use the same build, checkpoint, settings and prompts on the H200. This experiment has not run on either GPU.
