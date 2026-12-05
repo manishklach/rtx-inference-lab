@@ -9,7 +9,7 @@ How fast can one 24 GB RTX 3090 serve 100 simultaneous Qwen3-0.6B requests, and 
 | Which scheduler smooths streaming? | A large initial prefill reached 3,064 tok/s with a 31 ms p99 gap. It beat the matched FIFO p99 first-token wait at the cost of a longer median wait. |
 | What if requests share a long prompt? | With a 384-token shared prefix, cold caching reused 73.9% of all input tokens and raised throughput from 3,003 to 3,668 tok/s. |
 
-The scheduling experiments use a 50,530-input-token burst. The cache experiment uses 51,443 input tokens with a common prefix. Compare policies against the control in their own experiment. The vLLM and SGLang adapters have passed local harness tests. Their matched RTX 3090 GPU timings are pending. [Four-way comparison design](experiments/comparison/README.md)
+The scheduling experiments use a 50,530-input-token burst. The cache experiment uses 51,443 input tokens with a common prefix. Compare policies against the control in their own experiment. In eight matched cache-off bursts per engine, shortest-first reached 3,279 output tok/s, large initial prefill 3,254, vLLM 2,883 and SGLang 2,358. vLLM had the shortest p99 inter-token gap at 79 ms. [Four-way measurements and traces](experiments/comparison/README.md)
 
 ## Reading the prefix-cache traces
 

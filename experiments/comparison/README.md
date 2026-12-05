@@ -2,6 +2,23 @@
 
 The two runtime adapters and the two lab policies share one client, binary prompt codec, four SSH upload lanes, and a streamed binary response. The timer starts before prompt serialization. Each engine receives the pinned BF16 Qwen3-0.6B checkpoint, greedy decoding, model EOS, and the same 100 seed-0 requests (50,530 input IDs). The v0.3 policy retains its own shortest-first ordering. Prefix caching and speculative decoding are off. Each measured burst follows a disjoint seed-77 warmup on a fresh engine. A balanced rotation uses each engine once per block and balances positions over four blocks. Historical release runs used different warmups.
 
+## Matched RTX 3090 results
+
+Eight balanced blocks ran on one 24 GB RTX 3090 (370 W limit, driver 595.112.07). All 32 measured bursts passed the request, timestamp, length and EOS checks. A separate four-engine smoke block preceded measurement. Each cell is the median of eight per-burst statistics at the streaming client.
+
+| Configuration | Output tok/s | Median TTFT | p99 TTFT | p99 inter-token gap | Generated IDs per burst |
+|---|---:|---:|---:|---:|---:|
+| Lab shortest-first, single upload | 3,279 | 562 ms | 1,233 ms | 129 ms | 9,318.5 |
+| Lab large initial prefill | 3,254 | 807 ms | 1,323 ms | 89 ms | 9,452 |
+| vLLM 0.11.0 | 2,883 | 788 ms | 1,369 ms | 79 ms | 9,064 |
+| SGLang 0.5.6 | 2,358 | 820 ms | 1,365 ms | 107 ms | 9,050.5 |
+
+Shortest-first had the highest median throughput and shortest first-token waits. The large initial prefill gave up 25 tok/s and shortened the p99 inter-token gap by 40 ms. vLLM delivered the smoothest tail by this client receipt metric. Frames can coalesce multiple tokens. Greedy outputs can vary across engines and batches, so generated counts differ even with identical inputs and limits. Results describe the pinned configurations behind the shared adapter.
+
+[Raw traces and runtime environments](results/rtx3090/). Recompute with the following command from the repository root.
+
+    python experiments/comparison/compare.py --report --blocks 8 --out experiments/comparison/results/rtx3090
+
 ## Local verification
 
 From the repository root with NumPy installed:
@@ -10,7 +27,7 @@ From the repository root with NumPy installed:
     python experiments/comparison/compare.py --dry-run --blocks 4 --out results/3090
     python experiments/comparison/prefix_opportunity.py
 
-The smoke test sends the complete seeded burst over four loopback sockets, exercises the worker with multi-token chunks and EOS, and checks the reporting code against archived v0.4.0 client measurements. Actual runtime imports, CUDA kernels and the new GPU adapters need a hardware smoke run. The loopback timings are excluded from performance results.
+The smoke test sends the complete seeded burst over four loopback sockets, exercises the worker with multi-token chunks and EOS, and checks the reporting code against archived v0.4.0 client measurements. The four-engine GPU smoke run also passed on the measured pod. The loopback timings are excluded from performance results.
 
 ## Worker preparation on a funded pod
 
