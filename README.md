@@ -1,6 +1,18 @@
 # RTX inference lab
 
-Our BF16 Qwen3-0.6B decoder delivered **3,084 generated tokens/s end to end** on one RTX 3090. That was the median of ten warm, fixed-configuration burst replays at the remote client. Nine exceeded 3,000, with a range of 2,848–3,138 tok/s.
+## v0.3.0 burst scheduling
+
+The BF16 Qwen3-0.6B decoder reached **3,102 generated tok/s end to end** on one RTX 3090. All six single-upload bursts exceeded 3,000 tok/s. Compared with FIFO on the same worker, median time to first token (TTFT) fell from **814 to 689 ms**, and the p99 gap between consecutive tokens fell from **156 to 88 ms**. The p99 first-token wait increased from **1,301 to 1,369 ms**.
+
+| Burst policy | Output tok/s | Median TTFT | p99 TTFT | p99 inter-token gap |
+|---|---:|---:|---:|---:|
+| v0.2 FIFO control | 3,098 | 814 ms | 1,301 ms | 156 ms |
+| Mixed, 4,096-token budget | 3,076 | 696 ms | 1,374 ms | 87 ms |
+| Mixed, 4,096-token budget, single upload | **3,102** | **689 ms** | **1,369 ms** | **88 ms** |
+
+Each burst submitted the same 100 requests (50,530 input tokens). The remote client timed prompt serialization through receipt of the final generated token. Each cell is the median of six per-burst statistics, with all six policy orderings represented on one warm GPU.
+
+The mixed scheduler sends shorter prompts first and lets active streams decode while it admits new prompts. The single-upload variant combines token IDs, slot indices, positions and prompt offsets in one host-to-GPU transfer per admission step. Four persistent network upload connections still carry the burst. [Experiment report and reproduction instructions](experiments/v03/README.md) · [Raw client traces](experiments/v03/results/upload-confirmation/)
 
 How much throughput reaches a user on one RTX 3090, and how long do they wait between tokens? This repository follows two experiments: a DistilGPT2 decoder built with PyTorch primitives, then a BF16 Qwen3-0.6B port compared with Eason Huang’s KV-cache baseline and compiled final engine. The raw client traces include every generated token ID and receipt timestamp.
 
@@ -97,5 +109,3 @@ python docs/plot_results.py
 | `qwen-*-worker-*.json`, `qwen-final-pipeline-*.json` | On-pod controls and three transport trials |
 
 Huang authored the two tagged reference engines and benchmark dataset/metrics. Our contributions are the dense decoder port, client transport and timing harness, and these RTX 3090 measurements. [Upstream repository](https://github.com/GuyOnWifi/scheduler) · [Huang’s write-up](https://easonhuang.dev/blog/llm_inference_engine)
-
-[RTX 3090 burst scheduling experiments and client latency measurements](experiments/v03/README.md)
