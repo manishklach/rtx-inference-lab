@@ -2,7 +2,7 @@
 
 ## v0.5.0 cross-request prefix caching
 
-The decoder can now retain a 384-token prefix across requests. On the shared-prefix CPU fixture, 99 of 100 requests hit the cache and the engine skipped prefill for 38,016 of 51,443 input tokens (73.9%). All 300 generated IDs (three per request) matched the uncached small Qwen3 reference, both cold and primed. A matched RTX 3090 harness records hit rates, client throughput and latency, and peak allocated and reserved GPU memory. GPU measurements are pending. [Cache experiment](experiments/prefix/README.md)
+The decoder can now retain a 384-token prefix across requests. On the shared-prefix CPU fixture, 99 of 100 requests hit the cache and the engine skipped prefill for 38,016 of 51,443 input tokens (73.9%). All 300 generated IDs (three per request) matched the uncached small Qwen3 reference, both cold and primed. A matched RTX 3090 harness records hit rates, client throughput and latency, and peak allocated and reserved GPU memory. On the RTX 3090 the cold-cache median reached 3,668 output tok/s versus 3,003 cache-off, and p99 TTFT fell from 1,358 to 832 ms. [Cache experiment](experiments/prefix/README.md)
 
 ### How often does a prefix return before eviction?
 

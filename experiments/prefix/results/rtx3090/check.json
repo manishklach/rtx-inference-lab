@@ -1,0 +1,1 @@
+{"cache": {"requests": 100, "prompt_tokens": 51443, "hit_requests": 99, "reused_tokens": 38016, "evictions": 0, "resident_bytes": 44040192}, "matched": 99, "max_reference_winner_gap": 0.125}
