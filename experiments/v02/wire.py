@@ -67,7 +67,7 @@ def unpack_rows(data):
     return rows
 
 
-def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False, socket_transport=False):
+def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False, socket_transport=False, comparison_warmup=False, prefix_trial=None):
     sys.path.insert(0, "/tmp/final")
     from qwen_compact import CompactQwen
     from bench.datasets import random_dataset
@@ -79,10 +79,57 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
         fine_buckets=any(POLICIES[name].fine_buckets for name in policies),
         capture_fused_decode=any(POLICIES[name].decode_fusion for name in policies),
     )
-    for r in random_dataset(1, 512, 128, 0.8, 77):
-        engine.add_request(r)
-    while engine.has_unfinished():
+    steps = []
+    first_token_times = {}
+    finished = 0
+    start = None
+    trial = 0
+
+    def configure(index):
+        policy = POLICIES[policies[index]]
+        if any(POLICIES[name].cublaslt for name in policies):
+            import torch
+            torch.backends.cuda.preferred_blas_library('cublaslt' if policy.cublaslt else 'cublas')
+        engine.budget = policy.budget
+        for attr in ("mixed", "single_upload", "tail_projection", "fast_store", "fuse_updates", "decode_fusion", "early_budget", "fine_buckets"):
+            setattr(engine, attr, getattr(policy, attr))
+        return policy
+
+    policy = configure(0) if comparison_warmup and policies else None
+    if comparison_warmup:
+        warm = random_dataset(100, 512, 128, 0.8, 77)
+        if policy.short_first:
+            warm.sort(key=lambda req: len(req.prompt_ids), reverse=policy.long_first)
+        for req in warm:
+            engine.add_request(req)
+        engine.budget = policy.first_wave or policy.budget
         engine.step()
+        engine.budget = policy.budget
+        while engine.has_unfinished():
+            engine.step()
+    else:
+        for r in random_dataset(1, 512, 128, 0.8, 77):
+            engine.add_request(r)
+        while engine.has_unfinished():
+            engine.step()
+    if policies and not comparison_warmup:
+        policy = configure(0)
+    if prefix_trial:
+        import torch
+        from prefix_cache import PrefixCache
+        from bench.datasets import shared_prefix_dataset
+        from bench.types import Request
+        if prefix_trial.endswith("-on"):
+            engine.prefix_cache = PrefixCache()
+        if prefix_trial.startswith("warm"):
+            prefix = shared_prefix_dataset(1, 384, 128, 128, 0.8, 0)[0].prompt_ids[:384]
+            engine.add_request(Request(0, prefix + [42, 43], 1))
+            while engine.has_unfinished():
+                engine.step()
+        if engine.prefix_cache is not None:
+            engine.prefix_cache.reset_counts()
+        torch.cuda.synchronize()
+        torch.cuda.reset_peak_memory_stats()
     inbox = queue.Queue()
     forward_stream = None
 
@@ -108,23 +155,6 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
                 stream = conn.makefile("rb")
                 conn.sendall(b"R")
                 threading.Thread(target=reader, args=(stream,), daemon=True).start()
-    steps = []
-    first_token_times = {}
-    finished = 0
-    start = None
-    trial = 0
-
-    def configure(index):
-        policy = POLICIES[policies[index]]
-        if any(POLICIES[name].cublaslt for name in policies):
-            import torch
-            torch.backends.cuda.preferred_blas_library('cublaslt' if policy.cublaslt else 'cublas')
-        engine.budget = policy.budget
-        for attr in ("mixed", "single_upload", "tail_projection", "fast_store", "fuse_updates", "decode_fusion", "early_budget", "fine_buckets"):
-            setattr(engine, attr, getattr(policy, attr))
-        return policy
-
-    policy = configure(0) if policies else None
     first_step = True
     while True:
         if not engine.has_unfinished() or not inbox.empty():
@@ -180,11 +210,18 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
             steps.append((kind, len(events), computed - before, time.perf_counter() - computed))
         finished += sum(e.finished for e in events)
         if finished == 100:
+            extra = b""
+            if prefix_trial:
+                stats = engine.prefix_cache.stats() if engine.prefix_cache is not None else {}
+                stats.update(peak_allocated_bytes=torch.cuda.max_memory_allocated(),
+                             peak_reserved_bytes=torch.cuda.max_memory_reserved(),
+                             gpu=torch.cuda.get_device_name(), torch_version=torch.__version__)
+                extra = json.dumps(stats).encode()
             send(
                 output,
                 b"T"
                 + struct.pack("<dd", received - start, time.perf_counter() - start)
-                + (json.dumps([steps, first_token_times]).encode() if profile_steps else b""),
+                + (json.dumps([steps, first_token_times]).encode() if profile_steps else extra),
             )
             finished, start = 0, None
             steps.clear()
@@ -204,6 +241,9 @@ def client(args):
 
     clock = time.perf_counter
     rows = random_dataset(100, 512, 128, 0.8, 0)
+    if args.prefix_trial:
+        from bench.datasets import shared_prefix_dataset
+        rows = shared_prefix_dataset(100, 384, 128, 128, 0.8, 0)
     ssh = [
         "ssh",
         "-T",
@@ -227,10 +267,15 @@ def client(args):
         + f"cd /tmp/final && .venv/bin/python -u /tmp/wire.py --serve --capacity {args.capacity} "
         f"--budget {args.budget} --lanes {args.lanes} --bucket-step {args.bucket_step}"
         + (" --socket-transport" if args.socket_transport else "")
+        + (" --prefix-trial " + args.prefix_trial if args.prefix_trial else "")
+        + (" --comparison-warmup" if args.comparison_warmup else "")
         + (" --profile-steps" if args.profile_steps else "")
         + (" --policies " + ",".join(args.policies) if args.policies else "")
         + (" 2>/tmp/wire-pty.log" if args.interactive_return else ""),
     ]
+    if args.external_engine:
+        name = args.external_engine
+        cmd[-1] = f"cd /tmp/final && /tmp/{name}-venv/bin/python -u /tmp/comparison_worker.py {name}"
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     args.out.mkdir(parents=True, exist_ok=True)
     links = []
@@ -354,6 +399,13 @@ def client(args):
                 tokens=tokens,
                 records=[vars(r) for r in records],
             )
+            if args.prefix_trial:
+                result["prefix_trial"] = args.prefix_trial
+                result["cache_stats"] = json.loads(timing[17:])
+            if args.external_engine:
+                result["external"] = json.loads(timing[17:])
+                for key in ("capacity", "budget", "bucket_step"):
+                    result.pop(key)
             if args.socket_transport:
                 result['socket_transport'] = True
             if args.interactive_return:
@@ -361,7 +413,7 @@ def client(args):
             if args.profile_steps:
                 result["step_profile"], result["worker_first_token_s"] = json.loads(timing[17:])
             mode = "paced" if args.paced else "burst"
-            if policy:
+            if policy and not args.external_engine:
                 result.update(policy=args.policies[trial], budget=policy.budget)
             (args.out / f"binary-{mode}-{trial + 1}.json").write_text(
                 json.dumps(result)
@@ -396,6 +448,9 @@ def client(args):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
+    p.add_argument("--comparison-warmup", action="store_true")
+    p.add_argument("--prefix-trial", choices=["cold-off","cold-on","warm-off","warm-on"])
+    p.add_argument("--external-engine", choices=["vllm", "sglang"])
     p.add_argument("--socket-transport", action="store_true", help="Use loopback sockets over a single encrypted SSH tunnel")
     p.add_argument("--interactive-return", action="store_true", help="Raw PTY for the output SSH channel")
     p.add_argument("--profile-steps", action="store_true")
@@ -423,7 +478,15 @@ if __name__ == "__main__":
         args.repeats = len(args.policies)
     if (args.interactive_return or args.socket_transport) and args.lanes < 2:
         p.error("Interactive return requires separate upload lanes")
+    if args.prefix_trial and (len(args.policies) != 1 or args.profile_steps or args.external_engine):
+        p.error("Prefix comparison requires a single custom policy in a fresh worker")
+    if args.comparison_warmup and not args.policies:
+        p.error("Comparison warmup requires a named policy")
+    if args.external_engine and (args.policies != ["wire"] or args.lanes != 4
+            or args.group != 4 or args.profile_steps or args.serve or args.interactive_return
+            or args.socket_transport):
+        p.error("External comparison requires --policies wire --lanes 4 --group 4 and standard transport")
     if args.serve:
-        serve(args.capacity, args.budget, args.lanes, args.bucket_step, args.policies, args.profile_steps, args.socket_transport)
+        serve(args.capacity, args.budget, args.lanes, args.bucket_step, args.policies, args.profile_steps, args.socket_transport, args.comparison_warmup, args.prefix_trial)
     else:
         client(args)

@@ -1,5 +1,11 @@
 # RTX inference lab
 
+## v0.5.0 cross-request prefix caching
+
+The decoder can now retain a 384-token prefix across requests. On the shared-prefix CPU fixture, 99 of 100 requests hit the cache and the engine skipped prefill for 38,016 of 51,443 input tokens (73.9%). All 300 generated IDs (three per request) matched the uncached small Qwen3 reference, both cold and primed. A matched RTX 3090 harness records hit rates, client throughput and latency, and peak allocated and reserved GPU memory. GPU measurements are pending. [Cache experiment](experiments/prefix/README.md)
+
+[Innovation and research breakthroughs](docs/innovation-research-breakthroughs.md) · [Four-way engine comparison and Inkling experiment](experiments/comparison/README.md)
+
 ## v0.4.0 burst scheduling
 
 On one Runpod RTX 3090, the BF16 Qwen3-0.6B decoder delivered **3,064 generated tokens/s end to end** with a **31 ms p99 inter-token gap**. Its p99 time to first token (TTFT) beat FIFO in all six matched bursts.

@@ -29,6 +29,7 @@ class CompactQwen:
     ):
         if min(capacity, context, prefill_budget) < 1:
             raise ValueError("Capacity, context and prefill budget must be positive")
+        self.prefix_cache = None
         self.single_upload = False
         self.early_budget = 0
         self.tail_projection = False
@@ -104,7 +105,7 @@ class CompactQwen:
             graphs[size] = graph, inputs, output
         return graphs
 
-    def _forward(self, ids, slots, positions, cu=None, maxlen=0, decode_count=0):
+    def _forward(self, ids, slots, positions, cu=None, maxlen=0, decode_count=0, history=None):
         hidden = self.core.embed_tokens(ids)
         cos, sin = self.core.rotary_emb(hidden, positions.long()[None])
         cos, sin = cos[0, :, None], sin[0, :, None]
@@ -152,8 +153,14 @@ class CompactQwen:
                 else:
                     keys[slots[:end], positions[:end]] = k[:end]
                     values[slots[:end], positions[:end]] = v[:end]
+                if history is None:
+                    att_k, att_v, key_offsets, max_keys = k[:end], v[:end], cu, maxlen
+                else:
+                    key_slots, key_positions, key_offsets, max_keys = history
+                    att_k = keys[key_slots, key_positions]
+                    att_v = values[key_slots, key_positions]
                 out = flash_attn_varlen_func(
-                    q[:end], k[:end], v[:end], cu, cu, maxlen, maxlen, causal=True
+                    q[:end], att_k, att_v, cu, key_offsets, maxlen, max_keys, causal=True
                 )
                 if decode_count:
                     decoded = flash_attn_with_kvcache(
@@ -207,23 +214,40 @@ class CompactQwen:
             budget = self.budget
             if self.early_budget and len(self.live) <= 24:
                 budget = max(budget, self.early_budget)
+            cache = self.prefix_cache
+            pending = {}
+            restored = []
             while self.free and self.waiting:
                 req = self.waiting[0]
                 n = len(req.prompt_ids)
                 if batch and len(ids) + n > budget:
                     break
+                key = cache.key(req.prompt_ids) if cache is not None else None
+                if key in pending:
+                    # Finish the first producer before admitting a matching request.
+                    break
                 slot = self.free.pop()
+                offset = cache.restore(key, self.cache[:, :, slot], n) if cache is not None else 0
+                if key is not None and not offset:
+                    pending[key] = slot
+                restored.append(offset)
                 batch.append(Row(self.waiting.popleft(), slot, n))
-                lengths.append(n)
-                ids.extend(req.prompt_ids)
-                slots.extend([slot] * n)
-                positions.extend(range(n))
+                lengths.append(n - offset)
+                ids.extend(req.prompt_ids[offset:])
+                slots.extend([slot] * (n - offset))
+                positions.extend(range(offset, n))
 
             def gpu(x):
-                return torch.tensor(x, device="cuda", dtype=torch.int32)
+                return torch.tensor(x, device=self.cache.device, dtype=torch.int32)
 
             # Prompt tokens and live rows share projections and the MLP. The live rows
             # attend to their existing KV history and produce a token on this same step.
+            history = None
+            if any(restored):
+                full = [r.length for r in batch]
+                history = (gpu([r.slot for r in batch for _ in range(r.length)]),
+                           gpu([pos for n in full for pos in range(n)]),
+                           gpu([0, *accumulate(full)]), max(full))
             decoding = self.live if self.mixed else []
             if decoding:
                 ids.extend(r.token for r in decoding)
@@ -241,8 +265,10 @@ class CompactQwen:
             tokens = self._forward(
                 *arguments,
                 max(lengths),
-                len(decoding),
+                len(decoding), history,
             ).tolist()
+            for key, slot in pending.items():
+                cache.publish(key, self.cache[:, :, slot])
             for r in decoding:
                 r.length += 1
             self.just_prefilled = True
