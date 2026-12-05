@@ -1,5 +1,7 @@
 # RTX inference lab
 
+The [v0.4.0 burst experiment](experiments/v04/README.md) measured 3,064 output tok/s with a 1,237 ms p99 first-token wait and a 31 ms p99 inter-token gap. Median first-token time also reached 1,237 ms.
+
 ## v0.3.0 burst scheduling
 
 The BF16 Qwen3-0.6B decoder reached **3,102 generated tok/s end to end** on one RTX 3090. All six single-upload bursts exceeded 3,000 tok/s. Compared with FIFO on the same worker, median time to first token (TTFT) fell from **814 to 689 ms**, and the p99 gap between consecutive tokens fell from **156 to 88 ms**. The p99 first-token wait increased from **1,301 to 1,369 ms**.

@@ -1,0 +1,1 @@
+{"logits": [{"rows": 3, "equal": 3, "worst_winner_gap": 0.0, "max_logit_delta": 0.0625}, {"rows": 5, "equal": 5, "worst_winner_gap": 0.0, "max_logit_delta": 0.0625}], "matched_decode_rows": 2}

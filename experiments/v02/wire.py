@@ -67,13 +67,17 @@ def unpack_rows(data):
     return rows
 
 
-def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False):
+def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False, socket_transport=False):
     sys.path.insert(0, "/tmp/final")
     from qwen_compact import CompactQwen
     from bench.datasets import random_dataset
 
+    if policies:
+        from burst_policy import POLICIES, encode_events
     engine = CompactQwen(
-        capacity=capacity, prefill_budget=budget, fused=True, bucket_step=bucket_step
+        capacity=capacity, prefill_budget=budget, fused=True, bucket_step=bucket_step,
+        fine_buckets=any(POLICIES[name].fine_buckets for name in policies),
+        capture_fused_decode=any(POLICIES[name].decode_fusion for name in policies),
     )
     for r in random_dataset(1, 512, 128, 0.8, 77):
         engine.add_request(r)
@@ -98,21 +102,30 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
             print("READY", listener.getsockname()[1], flush=True)
             for lane in range(lanes):
                 conn, _ = listener.accept()
-                if lane == 0 and policies:
+                if lane == 0 and (policies or socket_transport):
                     conn.setsockopt(socket.IPPROTO_TCP,socket.TCP_NODELAY,1)
                     forward_stream = conn.makefile("wb")
                 stream = conn.makefile("rb")
                 conn.sendall(b"R")
                 threading.Thread(target=reader, args=(stream,), daemon=True).start()
     steps = []
+    first_token_times = {}
     finished = 0
     start = None
     trial = 0
-    if policies:
-        from burst_policy import POLICIES, encode_events
-        engine.budget = POLICIES[policies[0]].budget
-        engine.mixed = POLICIES[policies[0]].mixed
-        engine.single_upload = POLICIES[policies[0]].single_upload
+
+    def configure(index):
+        policy = POLICIES[policies[index]]
+        if any(POLICIES[name].cublaslt for name in policies):
+            import torch
+            torch.backends.cuda.preferred_blas_library('cublaslt' if policy.cublaslt else 'cublas')
+        engine.budget = policy.budget
+        for attr in ("mixed", "single_upload", "tail_projection", "fast_store", "fuse_updates", "decode_fusion", "early_budget", "fine_buckets"):
+            setattr(engine, attr, getattr(policy, attr))
+        return policy
+
+    policy = configure(0) if policies else None
+    first_step = True
     while True:
         if not engine.has_unfinished() or not inbox.empty():
             item = inbox.get()
@@ -124,18 +137,44 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
             for r in rows:
                 engine.add_request(r)
             continue
+        if first_step and policy and policy.first_wave:
+            # Bound coalescing from first worker arrival, including unpack time.
+            queued = sum(len(r.prompt_ids) for r in engine.waiting)
+            while queued < policy.first_wave and len(engine.waiting) < capacity:
+                remaining = start + 0.100 - time.perf_counter()
+                if remaining <= 0:
+                    break
+                try:
+                    item = inbox.get(timeout=remaining)
+                except queue.Empty:
+                    break
+                if item is None:
+                    return
+                received, rows = item
+                for r in rows:
+                    engine.add_request(r)
+                    queued += len(r.prompt_ids)
+            engine.budget = policy.first_wave
         if profile_steps:
             admitting = bool(engine.waiting and engine.free and (
                 engine.mixed or not engine.live or not engine.just_prefilled))
             kind = ("mixed" if engine.mixed and engine.live else "prefill") if admitting else "decode"
             before = time.perf_counter()
+        pad_event = policy and policy.pad_admission and bool(engine.waiting and engine.free)
         events = engine.step()
         if profile_steps:
             computed = time.perf_counter()
+            for event in events:
+                first_token_times.setdefault(event.req_id, computed - start)
+        if first_step and policy:
+            engine.budget = policy.budget
+        first_step = False
         forwarded = policies and POLICIES[policies[trial]].forwarded_return
-        output = forward_stream if forwarded else sys.stdout.buffer
+        output = forward_stream if forwarded or socket_transport else sys.stdout.buffer
         packet = (encode_events(events) if forwarded else
                   b"E" + b"".join(EVENT.pack(e.req_id, e.token_id, e.finished) for e in events))
+        if pad_event:
+            packet = (b'P' + bytes([len(events)]) + packet[1:]).ljust(3072, b'\0')
         send(output,packet)
         if profile_steps:
             steps.append((kind, len(events), computed - before, time.perf_counter() - computed))
@@ -145,15 +184,15 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
                 output,
                 b"T"
                 + struct.pack("<dd", received - start, time.perf_counter() - start)
-                + (json.dumps(steps).encode() if profile_steps else b""),
+                + (json.dumps([steps, first_token_times]).encode() if profile_steps else b""),
             )
             finished, start = 0, None
             steps.clear()
+            first_token_times.clear()
             trial += 1
+            first_step = True
             if trial < len(policies):
-                engine.budget = POLICIES[policies[trial]].budget
-                engine.mixed = POLICIES[policies[trial]].mixed
-                engine.single_upload = POLICIES[policies[trial]].single_upload
+                policy = configure(trial)
 
 
 def client(args):
@@ -177,18 +216,27 @@ def client(args):
         "-p",
         args.port,
     ]
+    command_ssh = list(ssh)
+    if args.interactive_return:
+        command_ssh[command_ssh.index('-T')] = '-tt'
+        command_ssh.extend(['-e', 'none'])
     cmd = [
-        *ssh,
+        *command_ssh,
         args.host,
-        f"cd /tmp/final && .venv/bin/python -u /tmp/wire.py --serve --capacity {args.capacity} "
+        ("stty raw -echo && " if args.interactive_return else "")
+        + f"cd /tmp/final && .venv/bin/python -u /tmp/wire.py --serve --capacity {args.capacity} "
         f"--budget {args.budget} --lanes {args.lanes} --bucket-step {args.bucket_step}"
+        + (" --socket-transport" if args.socket_transport else "")
         + (" --profile-steps" if args.profile_steps else "")
-        + (" --policies " + ",".join(args.policies) if args.policies else ""),
+        + (" --policies " + ",".join(args.policies) if args.policies else "")
+        + (" 2>/tmp/wire-pty.log" if args.interactive_return else ""),
     ]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     args.out.mkdir(parents=True, exist_ok=True)
     links = []
     success = False
+    tunnel = None
+    sockets = []
     try:
         for line in proc.stdout:
             if line.split()[:1] == [b"READY"]:
@@ -198,7 +246,33 @@ def client(args):
         streams = [proc.stdin]
         if args.lanes > 1:
             port = int(line.split()[1])
-            for _ in range(args.lanes):
+            if args.socket_transport:
+                # Bind the SSH listener to loopback. Only the existing authenticated
+                # SSH port is exposed on the remote machine.
+                with socket.socket() as reserve:
+                    reserve.bind(("127.0.0.1", 0))
+                    local_port = reserve.getsockname()[1]
+                tunnel = subprocess.Popen([*ssh, "-N", "-o", "ExitOnForwardFailure=yes",
+                    "-L", f"127.0.0.1:{local_port}:127.0.0.1:{port}", args.host])
+                deadline = clock() + 30
+                streams = []
+                for lane in range(args.lanes):
+                    while True:
+                        try:
+                            sock = socket.create_connection(("127.0.0.1", local_port), timeout=1)
+                            break
+                        except OSError:
+                            if clock() >= deadline or tunnel.poll() is not None:
+                                raise
+                            time.sleep(.05)
+                    sock.settimeout(None)
+                    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                    sockets.append(sock)
+                    if sock.recv(1) != b"R":
+                        raise RuntimeError("SSH socket forwarding unavailable")
+                    streams.append(sock.makefile("wb"))
+                return_stream = sockets[0].makefile("rb")
+            for _ in range(0 if args.socket_transport else args.lanes):
                 link = subprocess.Popen(
                     [*ssh, "-W", f"127.0.0.1:{port}", args.host],
                     stdin=subprocess.PIPE,
@@ -207,7 +281,8 @@ def client(args):
                 links.append(link)
                 if link.stdout.read(1) != b"R":
                     raise RuntimeError("SSH forwarding unavailable")
-            streams = [link.stdin for link in links]
+            if not args.socket_transport:
+                streams = [link.stdin for link in links]
         for trial in range(args.repeats):
             policy = None
             if args.policies:
@@ -222,7 +297,7 @@ def client(args):
             ]
             tokens = [[] for _ in rows]
             start = clock()
-            upload_rows = (sorted(rows,key=lambda r: len(r.prompt_ids))
+            upload_rows = (sorted(rows, key=lambda r: len(r.prompt_ids), reverse=policy.long_first)
                            if policy and policy.short_first else rows)
 
             def upload(lane, stream):
@@ -240,10 +315,17 @@ def client(args):
             for sender in senders:
                 sender.start()
             done = set()
-            output = links[0].stdout if policy and policy.forwarded_return else proc.stdout
+            output = links[0].stdout if policy and policy.forwarded_return and links else proc.stdout
+            if args.socket_transport:
+                output = return_stream
             while len(done) < len(rows):
                 packet = read(output)
                 elapsed = clock() - start
+                if packet and packet[:1] == b"P":
+                    count = packet[1]
+                    if not count or 2 + EVENT.size * count > len(packet):
+                        raise ValueError("Invalid padded event count")
+                    packet = b"E" + packet[2:2 + EVENT.size * count]
                 if not packet or packet[:1] not in (b"E",b"B"):
                     raise RuntimeError("Expected token events")
                 events = decode_events(packet[1:]) if packet[:1] == b"B" else EVENT.iter_unpack(packet[1:])
@@ -272,8 +354,12 @@ def client(args):
                 tokens=tokens,
                 records=[vars(r) for r in records],
             )
+            if args.socket_transport:
+                result['socket_transport'] = True
+            if args.interactive_return:
+                result["interactive_return"] = True
             if args.profile_steps:
-                result["step_profile"] = json.loads(timing[17:])
+                result["step_profile"], result["worker_first_token_s"] = json.loads(timing[17:])
             mode = "paced" if args.paced else "burst"
             if policy:
                 result.update(policy=args.policies[trial], budget=policy.budget)
@@ -291,6 +377,11 @@ def client(args):
             )
         success = True
     finally:
+        if tunnel is not None:
+            tunnel.terminate()
+            tunnel.wait()
+            for sock in sockets:
+                sock.close()
         if not success:
             proc.terminate()
             for link in links:
@@ -305,6 +396,8 @@ def client(args):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
+    p.add_argument("--socket-transport", action="store_true", help="Use loopback sockets over a single encrypted SSH tunnel")
+    p.add_argument("--interactive-return", action="store_true", help="Raw PTY for the output SSH channel")
     p.add_argument("--profile-steps", action="store_true")
     p.add_argument("--serve", action="store_true")
     p.add_argument("--capacity", type=int, default=100)
@@ -328,7 +421,9 @@ if __name__ == "__main__":
             or (args.lanes == 1 and any(POLICIES[n].forwarded_return for n in args.policies))):
             p.error("Select known policies for a simultaneous burst")
         args.repeats = len(args.policies)
+    if (args.interactive_return or args.socket_transport) and args.lanes < 2:
+        p.error("Interactive return requires separate upload lanes")
     if args.serve:
-        serve(args.capacity, args.budget, args.lanes, args.bucket_step, args.policies, args.profile_steps)
+        serve(args.capacity, args.budget, args.lanes, args.bucket_step, args.policies, args.profile_steps, args.socket_transport)
     else:
         client(args)
