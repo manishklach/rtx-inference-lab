@@ -1,5 +1,24 @@
 # RTX inference lab
 
+How fast can one 24 GB RTX 3090 serve 100 simultaneous Qwen3-0.6B requests, and what does that speed feel like to someone waiting for tokens? This lab follows the path from a dense PyTorch decoder at **106 output tok/s** to a streaming engine above **3,000 output tok/s**. The client records when each token arrives, so a run can improve aggregate throughput while making individual streams less smooth.
+
+| Question | What the RTX 3090 runs showed |
+|---|---|
+| Where did the first big gain come from? | Only 40.5% of dense decode slots emitted a token. Immediate slot reuse, packed prefill and CUDA graphs together took the client from 106 to 1,157 tok/s. |
+| Which scheduler serves short prompts sooner? | Shortest-first admission with one upload per admission step reached 3,102 tok/s and a 689 ms median first-token wait. In that experiment its p99 wait rose to 1,369 ms. |
+| Which scheduler smooths streaming? | A large initial prefill reached 3,064 tok/s with a 31 ms p99 gap. It beat the matched FIFO p99 first-token wait at the cost of a longer median wait. |
+| What if requests share a long prompt? | With a 384-token shared prefix, cold caching reused 73.9% of all input tokens and raised throughput from 3,003 to 3,668 tok/s. |
+
+The scheduling experiments use a 50,530-input-token burst. The cache experiment uses 51,443 input tokens with a common prefix. Compare policies against the control in their own experiment. The vLLM and SGLang adapters have passed local harness tests. Their matched RTX 3090 GPU timings are pending. [Four-way comparison design](experiments/comparison/README.md)
+
+## Reading the prefix-cache traces
+
+![Four paired plots of throughput, median and p99 time to first token, and p99 inter-token gap for cache off and on, cold and primed](docs/cache-bursts.png)
+
+Each line joins two bursts in the same block. **Cold** starts with an empty prefix cache on a warmed engine. **Primed** processes a separate request with the common prefix before the timer starts. Higher throughput and shorter waits are better. The low primed-on point is a real 1,513 tok/s burst included in the eight-run median of 3,711 tok/s.
+
+The cold-cache p99 first-token wait fell from **1,358 to 832 ms**, while the p99 gap between successive tokens rose from **66 to 73 ms**. The retained prefix took 42 MiB. Cold peak allocated memory fell by 973 MiB across the whole workload, while peak reserved memory rose by 2 MiB. [Measurements and memory definitions](experiments/prefix/README.md) · [All 32 traces](experiments/prefix/results/rtx3090/wave-fifo/) · [Regenerate the plots](docs/plot_cache_bursts.py)
+
 ## v0.5.0 cross-request prefix caching
 
 The decoder can now retain a 384-token prefix across requests. On the shared-prefix CPU fixture, 99 of 100 requests hit the cache and the engine skipped prefill for 38,016 of 51,443 input tokens (73.9%). All 300 generated IDs (three per request) matched the uncached small Qwen3 reference, both cold and primed. A matched RTX 3090 harness records hit rates, client throughput and latency, and peak allocated and reserved GPU memory. On the RTX 3090 the cold-cache median reached 3,668 output tok/s versus 3,003 cache-off, and p99 TTFT fell from 1,358 to 832 ms. [Cache experiment](experiments/prefix/README.md)
@@ -99,7 +118,7 @@ flowchart LR
   R --> M[Output tok/s, TTFT and inter-token gaps]
 ```
 
-### Our decoder
+### The original v0.1 dense decoder
 
 ```mermaid
 flowchart LR
@@ -142,3 +161,7 @@ python docs/plot_results.py
 | `qwen-*-worker-*.json`, `qwen-final-pipeline-*.json` | On-pod controls and three transport trials |
 
 Huang authored the two tagged reference engines and benchmark dataset/metrics. Our contributions are the dense decoder port, client transport and timing harness, and these RTX 3090 measurements. [Upstream repository](https://github.com/GuyOnWifi/scheduler) · [Huang’s write-up](https://easonhuang.dev/blog/llm_inference_engine)
+
+## License
+
+Original project code and documentation are available under the [MIT License](LICENSE). Third-party software and model weights retain their respective licenses.
