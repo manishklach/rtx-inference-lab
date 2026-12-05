@@ -1,0 +1,79 @@
+{
+  "delayTime": 93213,
+  "executionTime": 51725,
+  "id": "a23b4781-05bb-4f08-a3a4-4fad6bcc8451-u2",
+  "output": [
+    {
+      "device": "NVIDIA GeForce RTX 3090",
+      "dtype": "torch.float16",
+      "model": "distilgpt2",
+      "prompt_tokens": 32,
+      "revision": "2290a62682d06624634c1f46a6ad5be0f47f38aa",
+      "settings": {
+        "batches": [
+          1,
+          8,
+          32,
+          64
+        ],
+        "device": "cuda",
+        "repeats": 3,
+        "requests": 64,
+        "steps": 32
+      },
+      "torch": "2.8.0+cu128"
+    },
+    {
+      "batch": 1,
+      "kv_cache": false,
+      "output_tok_s": 333.93117280318586,
+      "seconds": [
+        6.133000350964721,
+        5.766568184015341,
+        6.1646062200306915
+      ]
+    },
+    {
+      "batch": 1,
+      "kv_cache": true,
+      "output_tok_s": 319.79665449763485,
+      "seconds": [
+        6.40406949602766,
+        6.985769954044372,
+        6.185242124018259
+      ]
+    },
+    {
+      "batch": 8,
+      "kv_cache": true,
+      "output_tok_s": 2619.479958409751,
+      "seconds": [
+        0.7375850910320878,
+        0.7837748550227843,
+        0.7818345749983564
+      ]
+    },
+    {
+      "batch": 32,
+      "kv_cache": true,
+      "output_tok_s": 9283.256324399043,
+      "seconds": [
+        0.22352693800348788,
+        0.2206122429925017,
+        0.2122865149867721
+      ]
+    },
+    {
+      "batch": 64,
+      "kv_cache": true,
+      "output_tok_s": 19721.089100331148,
+      "seconds": [
+        0.09922186302719638,
+        0.10384822002379224,
+        0.10858772497158498
+      ]
+    }
+  ],
+  "status": "COMPLETED",
+  "workerId": "e6llziwb2iwbev"
+}

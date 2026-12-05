@@ -1,0 +1,5 @@
+{"device": "cpu", "model": "distilgpt2", "revision": "2290a62682d06624634c1f46a6ad5be0f47f38aa", "dtype": "torch.float32", "torch": "2.9.1+cpu", "prompt_tokens": 32, "settings": {"device": "cpu", "requests": 8, "steps": 16, "batches": [1, 4, 8], "repeats": 3}}
+{"kv_cache": false, "batch": 1, "seconds": [7.380500499999471, 7.215101999998296, 10.127030700001342], "output_tok_s": 17.342997266921014}
+{"kv_cache": true, "batch": 1, "seconds": [4.591494700001931, 4.204750100001547, 4.441507499999716], "output_tok_s": 28.81904398450485}
+{"kv_cache": true, "batch": 4, "seconds": [1.86065360000066, 2.254174599998805, 2.416642899999715], "output_tok_s": 56.78353398182547}
+{"kv_cache": true, "batch": 8, "seconds": [1.4699101000005612, 1.1083032000024104, 1.0188629000003857], "output_tok_s": 115.4918617935251}

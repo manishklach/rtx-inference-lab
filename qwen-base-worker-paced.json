@@ -1,0 +1,54 @@
+{
+  "args": {
+    "mode": "serve",
+    "seed": 0,
+    "output_json": "/tmp/base-paced.json",
+    "dataset": "random",
+    "prefix_len": 384,
+    "num_prompts": 100,
+    "input_len": 512,
+    "output_len": 128,
+    "range_ratio": 0.8,
+    "request_rate": 1.8,
+    "burstiness": 1.0,
+    "percentiles": [
+      50.0,
+      99.0
+    ],
+    "goodput": null,
+    "num_warmups": 1
+  },
+  "summary": {
+    "completed": 100,
+    "duration_s": 111.14974829502171,
+    "input_tokens": 50530,
+    "output_tokens": 9300,
+    "request_throughput": 0.8996871475999456,
+    "output_throughput": 83.67090472679494,
+    "total_token_throughput": 538.2828204090474,
+    "ttft_ms": {
+      "mean": 20307.44043920744,
+      "median": 18538.853487763692,
+      "p50": 18538.853487763692,
+      "p99": 36539.40571883007
+    },
+    "tpot_ms": {
+      "mean": 38.433526032205755,
+      "median": 37.36307257174751,
+      "p50": 37.36307257174751,
+      "p99": 60.34857148188166
+    },
+    "itl_ms": {
+      "mean": 37.67137359970113,
+      "median": 36.4062050357461,
+      "p50": 36.4062050357461,
+      "p99": 58.047944970894605
+    },
+    "e2el_ms": {
+      "mean": 23773.206810379947,
+      "median": 22743.55759964946,
+      "p50": 22743.55759964946,
+      "p99": 43981.11028228367
+    }
+  }
+}
