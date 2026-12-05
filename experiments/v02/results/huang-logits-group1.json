@@ -1,0 +1,321 @@
+{
+  "0": {
+    "step": 0,
+    "winner": 851,
+    "margin": 0.0,
+    "ours_minus_final": 0.0,
+    "ranks": [
+      1,
+      1
+    ],
+    "maxima": 2
+  },
+  "4": {
+    "step": 31,
+    "winner": 220,
+    "margin": 0.1875,
+    "ours_minus_final": 0.1875,
+    "ranks": [
+      1,
+      2
+    ],
+    "maxima": 1
+  },
+  "6": {
+    "step": 4,
+    "winner": 17,
+    "margin": 0.0625,
+    "ours_minus_final": -0.0625,
+    "ranks": [
+      2,
+      1
+    ],
+    "maxima": 1
+  },
+  "14": {
+    "step": 70,
+    "winner": 57191,
+    "margin": 0.125,
+    "ours_minus_final": -0.125,
+    "ranks": [
+      2,
+      1
+    ],
+    "maxima": 1
+  },
+  "16": {
+    "step": 0,
+    "winner": 13,
+    "margin": 0.0625,
+    "ours_minus_final": -0.0625,
+    "ranks": [
+      2,
+      1
+    ],
+    "maxima": 1
+  },
+  "18": {
+    "step": 1,
+    "winner": 13,
+    "margin": 0.0625,
+    "ours_minus_final": -0.0625,
+    "ranks": [
+      2,
+      1
+    ],
+    "maxima": 1
+  },
+  "19": {
+    "step": 10,
+    "winner": 20,
+    "margin": 0.125,
+    "ours_minus_final": -0.125,
+    "ranks": [
+      2,
+      1
+    ],
+    "maxima": 1
+  },
+  "21": {
+    "step": 0,
+    "winner": 2886,
+    "margin": 0.0625,
+    "ours_minus_final": -0.0625,
+    "ranks": [
+      2,
+      1
+    ],
+    "maxima": 1
+  },
+  "22": {
+    "step": 3,
+    "winner": 84705,
+    "margin": 0.125,
+    "ours_minus_final": 0.125,
+    "ranks": [
+      1,
+      2
+    ],
+    "maxima": 1
+  },
+  "23": {
+    "step": 37,
+    "winner": 13403,
+    "margin": 0.125,
+    "ours_minus_final": 0.125,
+    "ranks": [
+      1,
+      2
+    ],
+    "maxima": 1
+  },
+  "30": {
+    "step": 0,
+    "winner": 151645,
+    "margin": 0.0625,
+    "ours_minus_final": -0.0625,
+    "ranks": [
+      2,
+      1
+    ],
+    "maxima": 1
+  },
+  "35": {
+    "step": 0,
+    "winner": 198,
+    "margin": 0.0,
+    "ours_minus_final": 0.0,
+    "ranks": [
+      1,
+      1
+    ],
+    "maxima": 3
+  },
+  "39": {
+    "step": 109,
+    "winner": 2664,
+    "margin": 0.0,
+    "ours_minus_final": 0.0,
+    "ranks": [
+      1,
+      1
+    ],
+    "maxima": 2
+  },
+  "41": {
+    "step": 0,
+    "winner": 220,
+    "margin": 0.0,
+    "ours_minus_final": 0.0,
+    "ranks": [
+      1,
+      1
+    ],
+    "maxima": 2
+  },
+  "45": {
+    "step": 11,
+    "winner": 17,
+    "margin": 0.125,
+    "ours_minus_final": 0.125,
+    "ranks": [
+      1,
+      2
+    ],
+    "maxima": 1
+  },
+  "53": {
+    "step": 73,
+    "winner": 13,
+    "margin": 0.125,
+    "ours_minus_final": 0.125,
+    "ranks": [
+      1,
+      2
+    ],
+    "maxima": 1
+  },
+  "57": {
+    "step": 12,
+    "winner": 1467,
+    "margin": 0.0,
+    "ours_minus_final": 0.0,
+    "ranks": [
+      1,
+      1
+    ],
+    "maxima": 2
+  },
+  "68": {
+    "step": 12,
+    "winner": 1467,
+    "margin": 0.0,
+    "ours_minus_final": 0.0,
+    "ranks": [
+      1,
+      1
+    ],
+    "maxima": 3
+  },
+  "70": {
+    "step": 36,
+    "winner": 102181,
+    "margin": 0.125,
+    "ours_minus_final": 0.125,
+    "ranks": [
+      1,
+      2
+    ],
+    "maxima": 1
+  },
+  "72": {
+    "step": 1,
+    "winner": 198,
+    "margin": 0.21875,
+    "ours_minus_final": 0.21875,
+    "ranks": [
+      1,
+      2
+    ],
+    "maxima": 1
+  },
+  "76": {
+    "step": 0,
+    "winner": 89720,
+    "margin": 0.0625,
+    "ours_minus_final": -0.0625,
+    "ranks": [
+      2,
+      1
+    ],
+    "maxima": 1
+  },
+  "78": {
+    "step": 9,
+    "winner": 15,
+    "margin": 0.0,
+    "ours_minus_final": 0.0,
+    "ranks": [
+      1,
+      1
+    ],
+    "maxima": 2
+  },
+  "79": {
+    "step": 45,
+    "winner": 5646,
+    "margin": 0.125,
+    "ours_minus_final": -0.125,
+    "ranks": [
+      2,
+      1
+    ],
+    "maxima": 1
+  },
+  "81": {
+    "step": 3,
+    "winner": 20412,
+    "margin": 0.0,
+    "ours_minus_final": 0.0,
+    "ranks": [
+      1,
+      1
+    ],
+    "maxima": 2
+  },
+  "82": {
+    "step": 2,
+    "winner": 4071,
+    "margin": 0.0,
+    "ours_minus_final": 0.0,
+    "ranks": [
+      1,
+      1
+    ],
+    "maxima": 2
+  },
+  "89": {
+    "step": 16,
+    "winner": 15473,
+    "margin": 0.25,
+    "ours_minus_final": 0.25,
+    "ranks": [
+      1,
+      2
+    ],
+    "maxima": 1
+  },
+  "90": {
+    "step": 1,
+    "winner": 9,
+    "margin": 0.0,
+    "ours_minus_final": 0.0,
+    "ranks": [
+      1,
+      1
+    ],
+    "maxima": 4
+  },
+  "94": {
+    "step": 25,
+    "winner": 488,
+    "margin": 0.0,
+    "ours_minus_final": 0.0,
+    "ranks": [
+      1,
+      1
+    ],
+    "maxima": 2
+  },
+  "96": {
+    "step": 14,
+    "winner": 4,
+    "margin": 0.0,
+    "ours_minus_final": 0.0,
+    "ranks": [
+      1,
+      1
+    ],
+    "maxima": 2
+  }
+}

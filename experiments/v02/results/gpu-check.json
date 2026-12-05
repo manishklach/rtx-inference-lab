@@ -1,0 +1,20 @@
+{
+  "kernel_max_abs": {
+    "rms_1": 0.0,
+    "q_1": 0.0,
+    "k_1": 0.0,
+    "swiglu_1": 0.0,
+    "rms_7": 0.0,
+    "q_7": 0.0,
+    "k_7": 0.0,
+    "swiglu_7": 0.0,
+    "rms_33": 0.0,
+    "q_33": 0.0,
+    "k_33": 0.0,
+    "swiglu_33": 0.0
+  },
+  "tested_tokens": 17,
+  "fp32_matches": 16,
+  "worst_fp32_logit_gap": 0.03212547302246094,
+  "requests": 5
+}

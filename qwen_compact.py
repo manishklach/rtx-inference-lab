@@ -1,0 +1,211 @@
+"""Continuous-batch Qwen3 decoder with packed prefill and reusable dense KV slots."""
+
+from collections import deque
+from dataclasses import dataclass
+from itertools import accumulate
+
+import torch
+import torch.nn.functional as F
+from flash_attn import flash_attn_varlen_func, flash_attn_with_kvcache
+from transformers import AutoModelForCausalLM
+from bench.types import TokenEvent
+
+
+@dataclass
+class Row:
+    req: object
+    slot: int
+    length: int
+    token: int = 0
+    emitted: int = 0
+
+
+class CompactQwen:
+    """One scheduling thread. A finished request returns its slot immediately."""
+
+    @torch.inference_mode()
+    def __init__(
+        self, capacity=64, context=1280, prefill_budget=2048, fused=False, bucket_step=0
+    ):
+        if min(capacity, context, prefill_budget) < 1:
+            raise ValueError("Capacity, context and prefill budget must be positive")
+        self.fused = fused
+        if fused:
+            import qwen_kernels
+
+            self.kernels = qwen_kernels
+        lm = (
+            AutoModelForCausalLM.from_pretrained(
+                "Qwen/Qwen3-0.6B",
+                revision="c1899de289a04d12100db370d81485cdf75e47ca",
+                dtype=torch.bfloat16,
+            )
+            .eval()
+            .cuda()
+        )
+        self.core, self.head = lm.model, lm.lm_head
+        self.eos = set(lm.generation_config.eos_token_id)
+        self.context, self.budget = context, prefill_budget
+        self.waiting, self.live = deque(), []
+        self.free = list(reversed(range(capacity)))
+        self.just_prefilled = False
+        c = lm.config
+        self.d = c.head_dim
+        self.widths = [
+            n * self.d
+            for n in (
+                c.num_attention_heads,
+                c.num_key_value_heads,
+                c.num_key_value_heads,
+            )
+        ]
+        self.cache = self.head.weight.new_zeros(
+            (c.num_hidden_layers, 2, capacity, context, c.num_key_value_heads, self.d)
+        )
+        self.qkv, self.gate_up = [], []
+        for block in self.core.layers:
+            att, mlp = block.self_attn, block.mlp
+            self.qkv.append(
+                torch.cat(
+                    [proj.weight for proj in (att.q_proj, att.k_proj, att.v_proj)]
+                )
+            )
+            self.gate_up.append(torch.cat([mlp.gate_proj.weight, mlp.up_proj.weight]))
+        self.graphs = {}
+        buckets = {x for x in (1, 2, 4, 8, 16, 32, 64, capacity) if x <= capacity}
+        if bucket_step > 0:
+            buckets.update(range(bucket_step, capacity, bucket_step))
+        for size in sorted(buckets):
+            inputs = torch.zeros((3, size), device="cuda", dtype=torch.int32)
+            inputs[1] = torch.arange(size)
+            self._forward(*inputs)
+            graph = torch.cuda.CUDAGraph()
+            with torch.cuda.graph(graph):
+                output = self._forward(*inputs)
+            self.graphs[size] = graph, inputs, output
+
+    def _forward(self, ids, slots, positions, cu=None, maxlen=0):
+        hidden = self.core.embed_tokens(ids)
+        cos, sin = self.core.rotary_emb(hidden, positions.long()[None])
+        cos, sin = cos[0, :, None], sin[0, :, None]
+
+        def rotate(x):
+            a, b = x.chunk(2, dim=-1)
+            return x * cos + torch.cat((-b, a), dim=-1) * sin
+
+        for i, block in enumerate(self.core.layers):
+            att = block.self_attn
+            if self.fused:
+                projected = F.linear(
+                    self.kernels.rms(hidden, block.input_layernorm), self.qkv[i]
+                )
+                q, k, v = self.kernels.qkv_rope(
+                    projected, att, cos, sin, self.widths, self.d
+                )
+            else:
+                parts = F.linear(block.input_layernorm(hidden), self.qkv[i]).split(
+                    self.widths, -1
+                )
+                q, k, v = [part.reshape(ids.numel(), -1, self.d) for part in parts]
+                q, k = rotate(att.q_norm(q)), rotate(att.k_norm(k))
+            keys, values = self.cache[i].unbind()
+            if cu is None:
+                out = flash_attn_with_kvcache(
+                    q[:, None],
+                    keys,
+                    values,
+                    k=k[:, None],
+                    v=v[:, None],
+                    cache_seqlens=positions,
+                    cache_batch_idx=slots,
+                )
+            else:
+                keys[slots, positions] = k
+                values[slots, positions] = v
+                out = flash_attn_varlen_func(
+                    q, k, v, cu, cu, maxlen, maxlen, causal=True
+                )
+            hidden = hidden + att.o_proj(out.reshape(ids.numel(), -1))
+            if self.fused:
+                norm = self.kernels.rms(hidden, block.post_attention_layernorm)
+                intermediate = self.kernels.swiglu(F.linear(norm, self.gate_up[i]))
+            else:
+                g, u = F.linear(
+                    block.post_attention_layernorm(hidden), self.gate_up[i]
+                ).chunk(2, -1)
+                intermediate = F.silu(g) * u
+            hidden = hidden + block.mlp.down_proj(intermediate)
+        if cu is not None:
+            hidden = hidden[cu[1:].long() - 1]
+        return self.head(self.core.norm(hidden)).argmax(-1)
+
+    def add_request(self, req):
+        if (
+            not req.prompt_ids
+            or req.max_tokens < 1
+            or len(req.prompt_ids) + req.max_tokens > self.context
+        ):
+            raise ValueError("Request outside configured context or empty input/output")
+        self.waiting.append(req)
+
+    def has_unfinished(self):
+        return bool(self.live or self.waiting)
+
+    @torch.inference_mode()
+    def step(self):
+        if self.waiting and self.free and (not self.live or not self.just_prefilled):
+            batch, lengths = [], []
+            ids, slots, positions = [], [], []
+            while self.free and self.waiting:
+                req = self.waiting[0]
+                n = len(req.prompt_ids)
+                if batch and len(ids) + n > self.budget:
+                    break
+                slot = self.free.pop()
+                batch.append(Row(self.waiting.popleft(), slot, n))
+                lengths.append(n)
+                ids.extend(req.prompt_ids)
+                slots.extend([slot] * n)
+                positions.extend(range(n))
+
+            def gpu(x):
+                return torch.tensor(x, device="cuda", dtype=torch.int32)
+
+            tokens = self._forward(
+                gpu(ids),
+                gpu(slots),
+                gpu(positions),
+                gpu([0, *accumulate(lengths)]),
+                max(lengths),
+            ).tolist()
+            self.just_prefilled = True
+        elif self.live:
+            batch, self.live = self.live, []
+            size = next(n for n in self.graphs if n >= len(batch))
+            graph, inputs, output = self.graphs[size]
+            pad = size - len(batch)
+            # Padding lanes write to distinct free slots so live histories remain intact.
+            data = [
+                [r.token for r in batch] + [0] * pad,
+                [r.slot for r in batch] + self.free[:pad],
+                [r.length for r in batch] + [0] * pad,
+            ]
+            inputs.copy_(torch.tensor(data, dtype=torch.int32))
+            graph.replay()
+            tokens = output[: len(batch)].tolist()
+            for r in batch:
+                r.length += 1
+            self.just_prefilled = False
+        else:
+            return []
+        events = []
+        for row, token in zip(batch, tokens, strict=True):
+            row.emitted += 1
+            row.token = token
+            done = token in self.eos or row.emitted == row.req.max_tokens
+            events.append(TokenEvent(row.req.req_id, token, done))
+            if done:
+                self.free.append(row.slot)
+            else:
+                self.live.append(row)
+        return events

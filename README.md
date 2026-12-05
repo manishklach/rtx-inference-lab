@@ -1,5 +1,7 @@
 # RTX inference lab
 
+**v0.2.0 development:** our Qwen3 decoder reached **3,084 client-observed output tokens/s median** on one RTX 3090 across ten burst replays. The same configuration had a paced median TTFT of 477 ms and p99 inter-token latency of 37 ms. The [experiment report](experiments/v02/README.md) includes the fixed-configuration confirmation, GPU checks, and a first-token decision audit for all 29 historical disagreements. The sections below retain the v0.1.0 baseline.
+
 How much throughput reaches a user on one RTX 3090, and how long do they wait between tokens? This repository follows two experiments: a DistilGPT2 decoder built with PyTorch primitives, then a BF16 Qwen3-0.6B port compared with Eason Huang’s KV-cache baseline and compiled final engine. The raw client traces include every generated token ID and receipt timestamp.
 
 ## Qwen3 results

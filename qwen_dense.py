@@ -9,7 +9,8 @@ from bench.types import TokenEvent
 class DenseQwen:
     def __init__(self):
         self.lm = AutoModelForCausalLM.from_pretrained(
-            "Qwen/Qwen3-0.6B", dtype=torch.bfloat16).eval().cuda()
+            "Qwen/Qwen3-0.6B", revision="c1899de289a04d12100db370d81485cdf75e47ca",
+            dtype=torch.bfloat16).eval().cuda()
         self.core = self.lm.model
         self.stop = set(self.lm.generation_config.eos_token_id)
         self.queue = deque()

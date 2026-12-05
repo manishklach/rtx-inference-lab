@@ -1,0 +1,46 @@
+[
+  {
+    "capacity": 64,
+    "budget": 2048,
+    "output_tokens": 9258,
+    "seconds": 3.98111308994703,
+    "output_tok_s": 2325.480284239597,
+    "phase_seconds": {
+      "prefill": 1.5649989813100547,
+      "decode": 2.4157460203859955
+    }
+  },
+  {
+    "capacity": 64,
+    "budget": 8192,
+    "output_tokens": 9265,
+    "seconds": 3.799058191012591,
+    "output_tok_s": 2438.762328494508,
+    "phase_seconds": {
+      "prefill": 1.4530610740184784,
+      "decode": 2.345755570102483
+    }
+  },
+  {
+    "capacity": 100,
+    "budget": 8192,
+    "output_tokens": 9250,
+    "seconds": 3.5570324559230357,
+    "output_tok_s": 2600.4823162626053,
+    "phase_seconds": {
+      "prefill": 1.3182178307324648,
+      "decode": 2.238622865639627
+    }
+  },
+  {
+    "capacity": 100,
+    "budget": 4096,
+    "output_tokens": 9181,
+    "seconds": 3.6533478719647974,
+    "output_tok_s": 2513.037444491261,
+    "phase_seconds": {
+      "prefill": 1.3989608036354184,
+      "decode": 2.254206164041534
+    }
+  }
+]

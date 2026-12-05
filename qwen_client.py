@@ -22,18 +22,22 @@ from bench.types import RequestRecord
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("engine", choices=["base", "final", "ours"])
+    p.add_argument("engine", choices=["base", "final", "ours", "compact", "fused"])
     p.add_argument("mode", choices=["burst", "paced", "pipeline"])
     p.add_argument("--host", required=True)
     p.add_argument("--port", required=True)
     p.add_argument("--key", required=True)
     p.add_argument("--known-hosts", required=True)
+    p.add_argument("--output-dir", type=Path, default=ROOT)
+    p.add_argument("--capacity", type=int, default=64)
+    p.add_argument("--prefill-budget", type=int, default=2048)
     args = p.parse_args()
     cwd = "/tmp/base" if args.engine == "base" else "/tmp/final"
     cmd = ["ssh", "-T", "-i", args.key, "-p", args.port, "-o", "BatchMode=yes",
            "-o", "UserKnownHostsFile=" + args.known_hosts, args.host,
            f"cd {cwd} && export PATH=/usr/local/cuda/bin:$PATH && "
-           f"/tmp/final/.venv/bin/python -u /tmp/qwen_stream.py {args.engine}"]
+           f"/tmp/final/.venv/bin/python -u /tmp/qwen_stream.py {args.engine} "
+           f"{args.capacity} {args.prefill_budget}"]
     rows = random_dataset(100, 512, 128, 0.8, 0)
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     def receive():
@@ -85,7 +89,10 @@ def main():
         sender.join()
         result = dict(engine=args.engine, mode=mode, summary=summarize(records,elapsed,[50,99]),
                       tokens=tokens, records=[asdict(r) for r in records])
-        (ROOT / f"qwen-{args.engine}-{mode}.json").write_text(json.dumps(result))
+        if args.engine in ("compact","fused"):
+            result.update(capacity=args.capacity, prefill_budget=args.prefill_budget)
+        args.output_dir.mkdir(parents=True, exist_ok=True)
+        (args.output_dir / f"qwen-{args.engine}-{mode}.json").write_text(json.dumps(result))
         print(mode, result["summary"], flush=True)
     finally:
         proc.stdin.close()

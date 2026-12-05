@@ -18,6 +18,10 @@ def main():
     if sys.argv[1] == "ours":
         from qwen_dense import DenseQwen
         engine = DenseQwen()
+    elif sys.argv[1] in ("compact", "fused"):
+        from qwen_compact import CompactQwen
+        engine = CompactQwen(capacity=int(sys.argv[2]), prefill_budget=int(sys.argv[3]),
+                             fused=sys.argv[1] == "fused")
     else:
         from bench.engine import make
         engine = make()
