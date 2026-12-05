@@ -16,6 +16,7 @@ class Policy:
     short_first: bool = False
     mixed: bool = False
     forwarded_return: bool = False
+    single_upload: bool = False
 
 
 POLICIES = {
@@ -28,6 +29,7 @@ POLICIES = {
     "short2048": Policy(2048, True, True),
     "mix8192": Policy(8192, True, True, True),
     "mix4096": Policy(4096, True, True, True),
+    "mix4096-upload": Policy(4096, True, True, True, single_upload=True),
     "mix3072": Policy(3072, True, True, True),
     "mix2048": Policy(2048, True, True, True),
     "mix5120": Policy(5120, True, True, True),

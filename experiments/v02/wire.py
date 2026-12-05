@@ -67,7 +67,7 @@ def unpack_rows(data):
     return rows
 
 
-def serve(capacity, budget, lanes, bucket_step, policies=()):
+def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False):
     sys.path.insert(0, "/tmp/final")
     from qwen_compact import CompactQwen
     from bench.datasets import random_dataset
@@ -104,6 +104,7 @@ def serve(capacity, budget, lanes, bucket_step, policies=()):
                 stream = conn.makefile("rb")
                 conn.sendall(b"R")
                 threading.Thread(target=reader, args=(stream,), daemon=True).start()
+    steps = []
     finished = 0
     start = None
     trial = 0
@@ -111,6 +112,7 @@ def serve(capacity, budget, lanes, bucket_step, policies=()):
         from burst_policy import POLICIES, encode_events
         engine.budget = POLICIES[policies[0]].budget
         engine.mixed = POLICIES[policies[0]].mixed
+        engine.single_upload = POLICIES[policies[0]].single_upload
     while True:
         if not engine.has_unfinished() or not inbox.empty():
             item = inbox.get()
@@ -122,24 +124,36 @@ def serve(capacity, budget, lanes, bucket_step, policies=()):
             for r in rows:
                 engine.add_request(r)
             continue
+        if profile_steps:
+            admitting = bool(engine.waiting and engine.free and (
+                engine.mixed or not engine.live or not engine.just_prefilled))
+            kind = ("mixed" if engine.mixed and engine.live else "prefill") if admitting else "decode"
+            before = time.perf_counter()
         events = engine.step()
+        if profile_steps:
+            computed = time.perf_counter()
         forwarded = policies and POLICIES[policies[trial]].forwarded_return
         output = forward_stream if forwarded else sys.stdout.buffer
         packet = (encode_events(events) if forwarded else
                   b"E" + b"".join(EVENT.pack(e.req_id, e.token_id, e.finished) for e in events))
         send(output,packet)
+        if profile_steps:
+            steps.append((kind, len(events), computed - before, time.perf_counter() - computed))
         finished += sum(e.finished for e in events)
         if finished == 100:
             send(
                 output,
                 b"T"
-                + struct.pack("<dd", received - start, time.perf_counter() - start),
+                + struct.pack("<dd", received - start, time.perf_counter() - start)
+                + (json.dumps(steps).encode() if profile_steps else b""),
             )
             finished, start = 0, None
+            steps.clear()
             trial += 1
             if trial < len(policies):
                 engine.budget = POLICIES[policies[trial]].budget
                 engine.mixed = POLICIES[policies[trial]].mixed
+                engine.single_upload = POLICIES[policies[trial]].single_upload
 
 
 def client(args):
@@ -168,6 +182,7 @@ def client(args):
         args.host,
         f"cd /tmp/final && .venv/bin/python -u /tmp/wire.py --serve --capacity {args.capacity} "
         f"--budget {args.budget} --lanes {args.lanes} --bucket-step {args.bucket_step}"
+        + (" --profile-steps" if args.profile_steps else "")
         + (" --policies " + ",".join(args.policies) if args.policies else ""),
     ]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
@@ -240,7 +255,7 @@ def client(args):
             timing = read(output)
             if timing[:1] != b"T":
                 raise RuntimeError("Missing worker timing")
-            arrival_span, worker_span = struct.unpack("<dd", timing[1:])
+            arrival_span, worker_span = struct.unpack("<dd", timing[1:17])
             for sender in senders:
                 sender.join()
             summary = summarize(records, elapsed, [50, 99])
@@ -257,6 +272,8 @@ def client(args):
                 tokens=tokens,
                 records=[vars(r) for r in records],
             )
+            if args.profile_steps:
+                result["step_profile"] = json.loads(timing[17:])
             mode = "paced" if args.paced else "burst"
             if policy:
                 result.update(policy=args.policies[trial], budget=policy.budget)
@@ -288,6 +305,7 @@ def client(args):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
+    p.add_argument("--profile-steps", action="store_true")
     p.add_argument("--serve", action="store_true")
     p.add_argument("--capacity", type=int, default=100)
     p.add_argument("--budget", type=int, default=8192)
@@ -311,6 +329,6 @@ if __name__ == "__main__":
             p.error("Select known policies for a simultaneous burst")
         args.repeats = len(args.policies)
     if args.serve:
-        serve(args.capacity, args.budget, args.lanes, args.bucket_step, args.policies)
+        serve(args.capacity, args.budget, args.lanes, args.bucket_step, args.policies, args.profile_steps)
     else:
         client(args)

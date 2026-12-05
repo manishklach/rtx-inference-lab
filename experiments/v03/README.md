@@ -29,3 +29,11 @@ python experiments/v03/summarize.py results
 ```
 
 [Confirmation traces at 4096](results/confirmation/) and [8192](results/confirmation8192/) include IDs, client timestamps and worker timing. [GPU correctness evidence](results/gpu-check.json).
+
+## Profiling the 4096-token throughput difference
+
+In the six archived confirmation bursts per policy, median worker span rose from 2.680 to 2.767 seconds. Median client duration outside that span rose from 0.363 to 0.368 seconds. Median output counts were 9289.5 and 9295.5 respectively. Worker span includes waiting for uploads, scheduling, model execution and writing events. These measurements locate the loss within the worker interval but cannot attribute it to a kernel.
+
+The optional --profile-steps flag records each step as [kind, emitted tokens, engine wall seconds, packet write wall seconds] under step_profile in the trial JSON. Engine time includes receiving the GPU-produced IDs on the host. Packet write time ends when the worker flushes the packet. Run instrumented trials for diagnosis and separate uninstrumented trials for the client latency comparison.
+
+The experimental mix4096-upload policy combines input IDs, slot indices, positions and cumulative prompt lengths into one host-to-device transfer on admission, then uses contiguous tensor views for each field. It preserves the original 4096-token admission limit and mixed batching logic. Its speed and latency still require GPU confirmation.

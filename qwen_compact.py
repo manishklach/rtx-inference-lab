@@ -29,6 +29,7 @@ class CompactQwen:
     ):
         if min(capacity, context, prefill_budget) < 1:
             raise ValueError("Capacity, context and prefill budget must be positive")
+        self.single_upload = False
         self.fused = fused
         if fused:
             import qwen_kernels
@@ -194,11 +195,15 @@ class CompactQwen:
                 positions.extend(r.length for r in decoding)
                 self.live = []
                 batch.extend(decoding)
+            offsets = [0, *accumulate(lengths)]
+            if self.single_upload:
+                n = len(ids)
+                packed = gpu(ids + slots + positions + offsets)
+                arguments = packed.split([n, n, n, len(offsets)])
+            else:
+                arguments = tuple(gpu(part) for part in (ids, slots, positions, offsets))
             tokens = self._forward(
-                gpu(ids),
-                gpu(slots),
-                gpu(positions),
-                gpu([0, *accumulate(lengths)]),
+                *arguments,
                 max(lengths),
                 len(decoding),
             ).tolist()
