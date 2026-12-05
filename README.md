@@ -1,6 +1,18 @@
 # RTX inference lab
 
-The [v0.4.0 burst experiment](experiments/v04/README.md) measured 3,064 output tok/s with a 1,237 ms p99 first-token wait and a 31 ms p99 inter-token gap. Median first-token time also reached 1,237 ms.
+## v0.4.0 burst scheduling
+
+On one Runpod RTX 3090, the BF16 Qwen3-0.6B decoder delivered **3,064 generated tokens/s end to end** with a **31 ms p99 inter-token gap**. Its p99 time to first token (TTFT) beat FIFO in all six matched bursts.
+
+| Policy | Output tok/s | Median TTFT | p99 TTFT | p99 inter-token gap |
+|---|---:|---:|---:|---:|
+| FIFO control | 3,000 | 930 ms | 1,335 ms | 169 ms |
+| v0.3.0 shortest-first mixed scheduling | 3,005 | 641 ms | 1,384 ms | 93 ms |
+| v0.4.0 large initial prefill | **3,064** | **1,237 ms** | **1,237 ms** | **31 ms** |
+
+**Why the median rose while p99 fell.** The new policy gives incoming requests up to 100 ms to form a large initial batch. Short prompts that previously started streaming early now wait for more of the burst. Long prompts that previously waited through several admission steps can receive their first token in the same batch. That brought the middle and the tail of the first-token distribution together. Once prefill finished, the GPU could keep decoding with fewer interruptions.
+
+Each figure is the median of six per-burst client measurements on the same warm worker. Four of six bursts exceeded 3,000 output tok/s, beat their matched FIFO p99 TTFT, and kept the p99 gap at or below 88 ms in the same run. [Experiment report](experiments/v04/README.md) · [Confirmation traces](experiments/v04/results/wave-confirmation/)
 
 ## v0.3.0 burst scheduling
 
