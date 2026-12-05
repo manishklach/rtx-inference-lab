@@ -97,3 +97,5 @@ python docs/plot_results.py
 | `qwen-*-worker-*.json`, `qwen-final-pipeline-*.json` | On-pod controls and three transport trials |
 
 Huang authored the two tagged reference engines and benchmark dataset/metrics. Our contributions are the dense decoder port, client transport and timing harness, and these RTX 3090 measurements. [Upstream repository](https://github.com/GuyOnWifi/scheduler) · [Huang’s write-up](https://easonhuang.dev/blog/llm_inference_engine)
+
+[RTX 3090 burst scheduling experiments and client latency measurements](experiments/v03/README.md)
