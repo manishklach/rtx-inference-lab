@@ -1,10 +1,29 @@
 # RTX inference lab
 
-**v0.2.0 development:** our Qwen3 decoder reached **3,084 client-observed output tokens/s median** on one RTX 3090 across ten burst replays. The same configuration had a paced median TTFT of 477 ms and p99 inter-token latency of 37 ms. The [experiment report](experiments/v02/README.md) includes the fixed-configuration confirmation, GPU checks, and a first-token decision audit for all 29 historical disagreements. The sections below retain the v0.1.0 baseline.
+Our BF16 Qwen3-0.6B decoder delivered **3,084 generated tokens/s end to end** on one RTX 3090. That was the median of ten warm, fixed-configuration burst replays at the remote client. Nine exceeded 3,000, with a range of 2,848–3,138 tok/s.
 
 How much throughput reaches a user on one RTX 3090, and how long do they wait between tokens? This repository follows two experiments: a DistilGPT2 decoder built with PyTorch primitives, then a BF16 Qwen3-0.6B port compared with Eason Huang’s KV-cache baseline and compiled final engine. The raw client traces include every generated token ID and receipt timestamp.
 
-## Qwen3 results
+## How v0.2.0 reached 3,000 tok/s
+
+The dense decoder spent 61 seconds in decode and 5 seconds in prefill. A finished request kept its row until the longest request in its batch finished. Only **9,097 of 22,460 decode row slots (40.5%)** emitted a token. That observation led us to change the scheduler first.
+
+| Configuration on the same RTX 3090 | Client burst output tok/s | Paced median TTFT | Paced p99 TTFT | Paced p99 inter-token gap |
+|---|---:|---:|---:|---:|
+| Original dense decoder | 106 | 3,386 ms | 10,462 ms | 131 ms |
+| Immediate KV-slot reuse, packed prefill, CUDA graph decode | 1,157 | 407 ms | 943 ms | 35.7 ms |
+| Fused kernels, 100 slots, larger prefill budget | 1,849 | 477 ms | 1,370 ms | 39.3 ms |
+| Finer graph sizes and four binary upload connections | **3,084** | **477 ms** | **1,631 ms** | **36.7 ms** |
+
+**Inside the decoder**, immediate slot reuse let waiting requests start sooner. Packing prompts avoided padding shorter inputs to the longest prompt. CUDA graphs reduced repeated launch overhead. Triton kernels fused normalization, rotary embedding operations and activation work. The final configuration added graph sizes every eight rows to reduce padded decode work.
+
+**Between the client and GPU**, four persistent SSH connections uploaded losslessly compressed groups of four prompts to one engine. One stream returned every generated token ID. The client timer started before prompt serialization and stopped at the last token received. Model loading, graph capture, connection setup and text tokenization were outside the timer.
+
+**The latency trade-off depended on load.** Burst submitted all 100 requests together. Across the ten final bursts, the median of the trial p50 TTFTs was 911 ms and the median of the trial p99 inter-token gaps was 155 ms. The table’s latency columns come from separate 100-request Poisson replays at 1.8 requests/s. Immediate slot reuse produced the largest observed TTFT improvement. Later changes raised peak throughput while paced p99 TTFT grew from 943 to 1,631 ms. Each intermediate burst and each paced configuration was measured once. Several changes landed together, so these gains apply to whole configurations.
+
+The [experiment report](experiments/v02/README.md) includes the [confirmation traces](experiments/v02/results/confirmation), reproduction commands, GPU checks and the [29-prompt output-divergence audit](experiments/v02/decisions.csv).
+
+## v0.1.0 Qwen3 reference comparison
 
 **Huang’s final engine crossed 3,000 generated tokens/s inside the pod. The fastest remote-client run reached 2,566 tokens/s.** All three engines ran on the same 24 GB RTX 3090 in Runpod EU-CZ-1.
 
