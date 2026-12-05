@@ -17,6 +17,16 @@ class Policy:
     mixed: bool = False
     forwarded_return: bool = False
     single_upload: bool = False
+    long_first: bool = False
+    tail_projection: bool = False
+    fast_store: bool = False
+    fuse_updates: bool = False
+    first_wave: int = 0
+    decode_fusion: bool = False
+    early_budget: int = 0
+    cublaslt: bool = False
+    pad_admission: bool = False
+    fine_buckets: bool = False
 
 
 POLICIES = {
@@ -30,6 +40,48 @@ POLICIES = {
     "mix8192": Policy(8192, True, True, True),
     "mix4096": Policy(4096, True, True, True),
     "mix4096-upload": Policy(4096, True, True, True, single_upload=True),
+    "tail4096": Policy(4096, True, True, True, single_upload=True, tail_projection=True),
+    "long4096": Policy(4096, True, True, True, single_upload=True, long_first=True),
+    "long4096-tail": Policy(4096, True, True, True, single_upload=True,
+                            long_first=True, tail_projection=True),
+    "fifo4096-tail": Policy(4096, True, False, True, single_upload=True, tail_projection=True),
+    "long4096-store": Policy(4096, True, True, True, single_upload=True,
+                             long_first=True, tail_projection=True, fast_store=True),
+    "short4096-store": Policy(4096, True, True, True, single_upload=True,
+                              tail_projection=True, fast_store=True),
+    "short4096-fused": Policy(4096, True, True, True, single_upload=True,
+                              tail_projection=True, fast_store=True, fuse_updates=True),
+    "short3584-fused": Policy(3584, True, True, True, single_upload=True,
+                              tail_projection=True, fast_store=True, fuse_updates=True),
+    "fifo4096-fused": Policy(4096, True, False, True, single_upload=True,
+                             tail_projection=True, fast_store=True, fuse_updates=True),
+    "wave16k": Policy(4096, True, True, True, single_upload=True, tail_projection=True,
+                      fast_store=True, fuse_updates=True, first_wave=16384),
+    "wave32k": Policy(4096, True, True, True, single_upload=True, tail_projection=True,
+                      fast_store=True, fuse_updates=True, first_wave=32768),
+    "wave48k": Policy(3072, True, True, True, single_upload=True, tail_projection=True,
+                      fast_store=True, fuse_updates=True, first_wave=49152),
+    **{f"graph{budget}": Policy(budget, True, True, True, single_upload=True,
+                              tail_projection=True, fast_store=True, fuse_updates=True,
+                              decode_fusion=True) for budget in (2048, 2560, 3072, 3584)},
+    **{f"early{budget}": Policy(budget, True, True, True, single_upload=True,
+                              tail_projection=True, fast_store=True, fuse_updates=True,
+                              decode_fusion=True, early_budget=12288) for budget in (2048, 2560, 3072)},
+    **{f"lt{budget}": Policy(budget, True, True, True, single_upload=True,
+                           tail_projection=True, fast_store=True, fuse_updates=True,
+                           cublaslt=True) for budget in (2560, 3072, 3584, 4096)},
+    "wave-full": Policy(3072, True, True, True, single_upload=True, tail_projection=True,
+                        fast_store=True, fuse_updates=True, first_wave=65536),
+    **{f"front{budget}": Policy(budget, True, True, True, single_upload=True,
+                              tail_projection=True, fast_store=True, fuse_updates=True,
+                              early_budget=24576) for budget in (2048, 2560, 3072)},
+    **{f"frame{budget}": Policy(budget, True, True, True, single_upload=True,
+                              tail_projection=True, fast_store=True, fuse_updates=True,
+                              pad_admission=True) for budget in (3072, 3584, 4096)},
+    "wave-fine": Policy(3072, True, True, True, single_upload=True, tail_projection=True,
+                        fast_store=True, fuse_updates=True, first_wave=65536, fine_buckets=True),
+    "wave-fifo": Policy(3072, True, False, True, single_upload=True, tail_projection=True,
+                        fast_store=True, fuse_updates=True, first_wave=65536, fine_buckets=True),
     "mix3072": Policy(3072, True, True, True),
     "mix2048": Policy(2048, True, True, True),
     "mix5120": Policy(5120, True, True, True),

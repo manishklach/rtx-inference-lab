@@ -25,11 +25,15 @@ class CompactQwen:
 
     @torch.inference_mode()
     def __init__(
-        self, capacity=64, context=1280, prefill_budget=2048, fused=False, bucket_step=0
+        self, capacity=64, context=1280, prefill_budget=2048, fused=False, bucket_step=0, capture_fused_decode=False, fine_buckets=False
     ):
         if min(capacity, context, prefill_budget) < 1:
             raise ValueError("Capacity, context and prefill budget must be positive")
         self.single_upload = False
+        self.early_budget = 0
+        self.tail_projection = False
+        self.fast_store = False
+        self.fuse_updates = False
         self.fused = fused
         if fused:
             import qwen_kernels
@@ -73,10 +77,23 @@ class CompactQwen:
                 )
             )
             self.gate_up.append(torch.cat([mlp.gate_proj.weight, mlp.up_proj.weight]))
-        self.graphs = {}
         buckets = {x for x in (1, 2, 4, 8, 16, 32, 64, capacity) if x <= capacity}
         if bucket_step > 0:
             buckets.update(range(bucket_step, capacity, bucket_step))
+        self.standard_buckets = sorted(buckets)
+        if fine_buckets:
+            buckets.update(range(4, capacity, 4))
+        self.fine_buckets = False
+        self.graphs = self._capture_graphs(buckets)
+        self.decode_fusion = False
+        self.fused_graphs = {}
+        if capture_fused_decode:
+            self.fuse_updates = True
+            self.fused_graphs = self._capture_graphs(buckets)
+            self.fuse_updates = False
+
+    def _capture_graphs(self, buckets):
+        graphs = {}
         for size in sorted(buckets):
             inputs = torch.zeros((3, size), device="cuda", dtype=torch.int32)
             inputs[1] = torch.arange(size)
@@ -84,7 +101,8 @@ class CompactQwen:
             graph = torch.cuda.CUDAGraph()
             with torch.cuda.graph(graph):
                 output = self._forward(*inputs)
-            self.graphs[size] = graph, inputs, output
+            graphs[size] = graph, inputs, output
+        return graphs
 
     def _forward(self, ids, slots, positions, cu=None, maxlen=0, decode_count=0):
         hidden = self.core.embed_tokens(ids)
@@ -95,12 +113,18 @@ class CompactQwen:
             a, b = x.chunk(2, dim=-1)
             return x * cos + torch.cat((-b, a), dim=-1) * sin
 
+        if cu is not None:
+            last = cu[1:].long() - 1
+            if decode_count:
+                last = torch.cat((last, torch.arange(ids.numel()-decode_count, ids.numel(),
+                                                     device=ids.device)))
+        combine = self.fuse_updates
         for i, block in enumerate(self.core.layers):
             att = block.self_attn
             if self.fused:
-                projected = F.linear(
-                    self.kernels.rms(hidden, block.input_layernorm), self.qkv[i]
-                )
+                if not combine or i == 0:
+                    norm = self.kernels.rms(hidden, block.input_layernorm)
+                projected = F.linear(norm, self.qkv[i])
                 q, k, v = self.kernels.qkv_rope(
                     projected, att, cos, sin, self.widths, self.d
                 )
@@ -121,36 +145,45 @@ class CompactQwen:
                     cache_seqlens=positions,
                     cache_batch_idx=slots,
                 )
-            elif not decode_count:
-                keys[slots, positions] = k
-                values[slots, positions] = v
-                out = flash_attn_varlen_func(q,k,v,cu,cu,maxlen,maxlen,causal=True)
             else:
                 end = ids.numel() - decode_count
-                keys[slots[:end], positions[:end]] = k[:end]
-                values[slots[:end], positions[:end]] = v[:end]
+                if self.fast_store:
+                    self.kernels.store_prompt_kv(keys, values, slots[:end], positions[:end], k, v)
+                else:
+                    keys[slots[:end], positions[:end]] = k[:end]
+                    values[slots[:end], positions[:end]] = v[:end]
                 out = flash_attn_varlen_func(
                     q[:end], k[:end], v[:end], cu, cu, maxlen, maxlen, causal=True
                 )
-                decoded = flash_attn_with_kvcache(
-                    q[end:, None], keys, values, k=k[end:, None], v=v[end:, None],
-                    cache_seqlens=positions[end:], cache_batch_idx=slots[end:])
-                out = torch.cat((out, decoded[:, 0]))
-            hidden = hidden + att.o_proj(out.reshape(ids.numel(), -1))
+                if decode_count:
+                    decoded = flash_attn_with_kvcache(
+                        q[end:, None], keys, values, k=k[end:, None], v=v[end:, None],
+                        cache_seqlens=positions[end:], cache_batch_idx=slots[end:])
+                    out = torch.cat((out, decoded[:, 0]))
+            out = out.flatten(1)
+            if cu is not None and self.tail_projection and i == len(self.core.layers) - 1:
+                # All K/V rows are already stored. Only emitted rows reach the head.
+                out, hidden = out[last], hidden[last]
+            update = att.o_proj(out)
+            if combine:
+                hidden, norm = self.kernels.residual_rms(hidden, update, block.post_attention_layernorm)
+            else:
+                hidden = hidden + update
             if self.fused:
-                norm = self.kernels.rms(hidden, block.post_attention_layernorm)
+                if not combine:
+                    norm = self.kernels.rms(hidden, block.post_attention_layernorm)
                 intermediate = self.kernels.swiglu(F.linear(norm, self.gate_up[i]))
             else:
                 g, u = F.linear(
                     block.post_attention_layernorm(hidden), self.gate_up[i]
                 ).chunk(2, -1)
                 intermediate = F.silu(g) * u
-            hidden = hidden + block.mlp.down_proj(intermediate)
-        if cu is not None:
-            last = cu[1:].long() - 1
-            if decode_count:
-                last = torch.cat((last, torch.arange(ids.numel()-decode_count, ids.numel(),
-                                                     device=ids.device)))
+            update = block.mlp.down_proj(intermediate)
+            if combine and i + 1 < len(self.core.layers):
+                hidden, norm = self.kernels.residual_rms(hidden, update, self.core.layers[i+1].input_layernorm)
+            else:
+                hidden = hidden + update
+        if cu is not None and not self.tail_projection:
             hidden = hidden[last]
         return self.head(self.core.norm(hidden)).argmax(-1)
 
@@ -171,10 +204,13 @@ class CompactQwen:
         if self.waiting and self.free and (self.mixed or not self.live or not self.just_prefilled):
             batch, lengths = [], []
             ids, slots, positions = [], [], []
+            budget = self.budget
+            if self.early_budget and len(self.live) <= 24:
+                budget = max(budget, self.early_budget)
             while self.free and self.waiting:
                 req = self.waiting[0]
                 n = len(req.prompt_ids)
-                if batch and len(ids) + n > self.budget:
+                if batch and len(ids) + n > budget:
                     break
                 slot = self.free.pop()
                 batch.append(Row(self.waiting.popleft(), slot, n))
@@ -212,8 +248,10 @@ class CompactQwen:
             self.just_prefilled = True
         elif self.live:
             batch, self.live = self.live, []
-            size = next(n for n in self.graphs if n >= len(batch))
-            graph, inputs, output = self.graphs[size]
+            graphs = self.fused_graphs if self.decode_fusion else self.graphs
+            buckets = graphs if self.fine_buckets else self.standard_buckets
+            size = next(n for n in buckets if n >= len(batch))
+            graph, inputs, output = graphs[size]
             pad = size - len(batch)
             # Padding lanes write to distinct free slots so live histories remain intact.
             data = [

@@ -102,3 +102,43 @@ def swiglu(x):
     out = x.new_empty((rows, width))
     _swiglu[(rows, triton.cdiv(width, 1024))](x, out, width, 1024)
     return out
+@triton.jit
+def _store_prompt_kv(K, V, KC, VC, SLOTS, POS, CONTEXT: tl.constexpr,
+                     WIDTH: tl.constexpr, KSTRIDE: tl.constexpr, VSTRIDE: tl.constexpr,
+                     BLOCK: tl.constexpr):
+    row = tl.program_id(0)
+    col = tl.arange(0, BLOCK)
+    dst = (tl.load(SLOTS + row) * CONTEXT + tl.load(POS + row)) * WIDTH + col
+    k = tl.load(K + row * KSTRIDE + col, col < WIDTH, other=0)
+    v = tl.load(V + row * VSTRIDE + col, col < WIDTH, other=0)
+    tl.store(KC + dst, k, col < WIDTH)
+    tl.store(VC + dst, v, col < WIDTH)
+
+
+def store_prompt_kv(keys, values, slots, positions, k, v):
+    width = keys.shape[-1] * keys.shape[-2]
+    _store_prompt_kv[(slots.numel(),)](k, v, keys, values, slots, positions,
+                                      keys.shape[1], width, k.stride(0), v.stride(0),
+                                      triton.next_power_of_2(width))
+
+@triton.jit
+def _residual_rms(H, UPDATE, W, SUM, NORM, WIDTH: tl.constexpr, EPS: tl.constexpr,
+                  BLOCK: tl.constexpr):
+    row = tl.program_id(0)
+    col = tl.arange(0, BLOCK)
+    idx = row * WIDTH + col
+    h = tl.load(H + idx, col < WIDTH, other=0).to(tl.float32)
+    u = tl.load(UPDATE + idx, col < WIDTH, other=0).to(tl.float32)
+    residual = (h + u).to(tl.bfloat16)
+    tl.store(SUM + idx, residual, col < WIDTH)
+    x = residual.to(tl.float32)
+    y = (x * tl.rsqrt(tl.sum(x*x, axis=0) / WIDTH + EPS)).to(tl.bfloat16)
+    tl.store(NORM + idx, y * tl.load(W + col, col < WIDTH, other=0), col < WIDTH)
+
+
+def residual_rms(hidden, update, layer):
+    residual, norm = torch.empty_like(hidden), torch.empty_like(hidden)
+    width = hidden.shape[-1]
+    _residual_rms[(hidden.shape[0],)](hidden, update, layer.weight, residual, norm,
+                                     width, layer.variance_epsilon, triton.next_power_of_2(width))
+    return residual, norm
