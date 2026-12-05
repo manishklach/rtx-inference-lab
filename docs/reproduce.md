@@ -30,8 +30,7 @@ The run used one Runpod RTX 3090 in EU-CZ-1, BF16, Python 3.14, PyTorch
 2.15.0+cu132, FlashInfer 0.7.3, and the Qwen model snapshot
 `c1899de289a04d12100db370d81485cdf75e47ca`.
 
-To replay the client comparison, clone GuyOnWifi/scheduler into
-`huang-reference` beside the scripts and check out `rung-10-compile`.
+The client and custom engines use the repository's standard-library `rtx_benchmark.py`. Copy it to `/tmp` next to the worker scripts. Only historical runs of Huang's engines need his code on the worker.
 On a CUDA 13.2 host, put the final tag in `/tmp/final`, create the
 baseline worktree at `/tmp/base`, and run `uv sync --frozen --no-dev` in
 the final checkout. Put `qwen_dense.py`, `qwen_stream.py`, and

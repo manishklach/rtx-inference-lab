@@ -4,7 +4,7 @@ The two runtime adapters and the two lab policies share one client, binary promp
 
 ## Local verification
 
-From the repository root with the pinned huang-reference submodule and NumPy installed:
+From the repository root with NumPy installed:
 
     python experiments/comparison/smoke.py
     python experiments/comparison/compare.py --dry-run --blocks 4 --out results/3090
@@ -14,7 +14,7 @@ The smoke test sends the complete seeded burst over four loopback sockets, exerc
 
 ## Worker preparation on a funded pod
 
-Use one SSH-accessible RTX 3090 for the entire matrix. Prepare the custom engine and /tmp/final/.venv from the [v0.4 reproduction guide](../v04/README.md). Copy this branch's wire.py, burst_policy.py, qwen_compact.py and qwen_kernels.py to /tmp. Copy experiments/comparison/worker.py to /tmp/comparison_worker.py. The upstream bench package must exist under /tmp/final. On a compatible Linux/CUDA image prepare separate environments, for example:
+Use one SSH-accessible RTX 3090 for the entire matrix. Prepare the custom engine and /tmp/final/.venv from the [v0.4 reproduction guide](../v04/README.md). Copy this branch's wire.py, burst_policy.py, qwen_compact.py and qwen_kernels.py to /tmp. Copy experiments/comparison/worker.py to /tmp/comparison_worker.py. Copy rtx_benchmark.py to /tmp alongside the workers. On a compatible Linux/CUDA image prepare separate environments, for example:
 
     python3.12 -m venv /tmp/vllm-venv
     /tmp/vllm-venv/bin/pip install vllm==0.11.0

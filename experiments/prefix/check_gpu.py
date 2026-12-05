@@ -4,8 +4,8 @@ import sys
 import torch
 
 sys.path.insert(0, "/tmp/final")
-from bench.datasets import shared_prefix_dataset
-from bench.types import Request
+from rtx_benchmark import shared_prefix_dataset
+from rtx_benchmark import Request
 from qwen_compact import CompactQwen
 from prefix_cache import PrefixCache
 

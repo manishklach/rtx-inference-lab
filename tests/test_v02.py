@@ -34,8 +34,8 @@ class Transport(unittest.TestCase):
             [
                 sys.executable,
                 "-c",
-                "import sys; sys.path[:0]=['huang-reference','experiments/v02']; "
-                "from bench.datasets import random_dataset; from wire import pack_rows,unpack_rows; "
+                "import sys; sys.path[:0]=['experiments/v02']; "
+                "from rtx_benchmark import random_dataset; from wire import pack_rows,unpack_rows; "
                 "rows=random_dataset(8,512,128,0.8,0); assert rows == unpack_rows(pack_rows(rows))",
             ],
             cwd=ROOT,

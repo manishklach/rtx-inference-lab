@@ -10,7 +10,7 @@ import torch.nn.functional as F
 from transformers import AutoModelForCausalLM
 
 sys.path.insert(0, os.getcwd())
-from bench.types import Request
+from rtx_benchmark import Request
 import qwen_kernels
 from qwen_compact import CompactQwen
 

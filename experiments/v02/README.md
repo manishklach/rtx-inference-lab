@@ -40,7 +40,7 @@ All fused pointwise kernel checks matched their PyTorch BF16 counterparts exactl
 
 ## Reproduce
 
-Clone with submodules. For the historical decision replay use Huang's final tag in `/tmp/final` with its frozen environment, Python 3.14, PyTorch 2.15.0+cu132 and FlashInfer 0.7.3. The Secure Cloud RTX 3090 used driver 595.112.07. Copy the archived root files `qwen-ours-burst.json` and `qwen-final-burst.json` plus `qwen_dense.py`, `diagnose.py` and `huang_logits.py` to `/tmp`. From the final checkout run:
+Use a normal clone. For the historical decision replay use Huang's final tag in `/tmp/final` with its frozen environment, Python 3.14, PyTorch 2.15.0+cu132 and FlashInfer 0.7.3. The Secure Cloud RTX 3090 used driver 595.112.07. Copy the archived root files `qwen-ours-burst.json` and `qwen-final-burst.json` plus `qwen_dense.py`, `diagnose.py` and `huang_logits.py` to `/tmp`. From the final checkout run:
 
 ```bash
 .venv/bin/python /tmp/diagnose.py
@@ -51,7 +51,7 @@ Clone with submodules. For the historical decision replay use Huang's final tag 
 .venv/bin/python /tmp/huang_logits.py --free
 ```
 
-For performance, use a single 24 GB RTX 3090 and a separate `/tmp/final/.venv`. The Community Cloud measurements used Python 3.12.3, PyTorch 2.8.0+cu128, Triton 3.4.0, Transformers 4.57.6, FlashAttention 2.8.3 and NVIDIA driver 570.211.01. Install the FlashAttention wheel matching PyTorch, CUDA, Python and C++ ABI. Use the same pinned Huang checkout for its datasets and metrics. Copy `qwen_dense.py`, `qwen_compact.py`, `qwen_kernels.py`, `qwen_stream.py`, and the Python files from this experiment directory to `/tmp` on the worker. The model weights are pinned to snapshot `c1899de289a04d12100db370d81485cdf75e47ca`.
+For performance, use a single 24 GB RTX 3090 and a separate `/tmp/final/.venv`. The Community Cloud measurements used Python 3.12.3, PyTorch 2.8.0+cu128, Triton 3.4.0, Transformers 4.57.6, FlashAttention 2.8.3 and NVIDIA driver 570.211.01. Install the FlashAttention wheel matching PyTorch, CUDA, Python and C++ ABI. Copy `rtx_benchmark.py` to `/tmp` for datasets and metrics. Copy `qwen_dense.py`, `qwen_compact.py`, `qwen_kernels.py`, `qwen_stream.py`, and the Python files from this experiment directory to `/tmp` on the worker. The model weights are pinned to snapshot `c1899de289a04d12100db370d81485cdf75e47ca`.
 
 Run the following on the client from the repository root. Provide the pod SSH host, port, key, and a known-hosts file. The binary server binds its additional upload sockets to pod loopback and accepts them through SSH forwarding. Use a new output directory for each run you want to retain.
 

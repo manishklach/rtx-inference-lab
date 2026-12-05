@@ -3,7 +3,6 @@ import sys
 import types
 import unittest
 from collections import deque
-from pathlib import Path
 from unittest.mock import patch
 
 import torch
@@ -12,31 +11,28 @@ from transformers import Qwen3Config, Qwen3ForCausalLM
 
 from prefix_cache import PrefixCache
 
-ROOT = Path(__file__).resolve().parents[1]
-with patch.dict(sys.modules), patch.object(sys, "path", [str(ROOT / "huang-reference"), *sys.path]):
-    sys.modules.pop("bench", None)
-    from bench.datasets import shared_prefix_dataset
-    from bench.types import Request
-    flash = types.ModuleType("flash_attn")
-    def reference(q, k, v, cq, ck, mq, mk, causal):
-        outputs = []
-        for a,b,c,d in zip(cq[:-1],cq[1:],ck[:-1],ck[1:]):
-            query, keys, values = (x.transpose(0,1) for x in (q[a:b], k[c:d], v[c:d]))
-            mask = torch.ones((b-a,d-c), dtype=torch.bool).tril(int((d-c)-(b-a)))
-            outputs.append(scaled_dot_product_attention(query,keys,values,attn_mask=mask).transpose(0,1))
-        return torch.cat(outputs)
-    flash.flash_attn_varlen_func = reference
-    def cached(q, keys, values, k, v, cache_seqlens, cache_batch_idx):
-        keys[cache_batch_idx,cache_seqlens] = k[:,0]
-        values[cache_batch_idx,cache_seqlens] = v[:,0]
-        out = []
-        for i,(slot,pos) in enumerate(zip(cache_batch_idx,cache_seqlens)):
-            key, val = (t[slot,:pos+1].transpose(0,1) for t in (keys,values))
-            out.append(scaled_dot_product_attention(q[i].transpose(0,1),key,val).transpose(0,1))
-        return torch.stack(out)
-    flash.flash_attn_with_kvcache = cached
-    with patch.dict(sys.modules, flash_attn=flash):
-        from qwen_compact import CompactQwen
+from rtx_benchmark import shared_prefix_dataset
+from rtx_benchmark import Request
+flash = types.ModuleType("flash_attn")
+def reference(q, k, v, cq, ck, mq, mk, causal):
+    outputs = []
+    for a,b,c,d in zip(cq[:-1],cq[1:],ck[:-1],ck[1:]):
+        query, keys, values = (x.transpose(0,1) for x in (q[a:b], k[c:d], v[c:d]))
+        mask = torch.ones((b-a,d-c), dtype=torch.bool).tril(int((d-c)-(b-a)))
+        outputs.append(scaled_dot_product_attention(query,keys,values,attn_mask=mask).transpose(0,1))
+    return torch.cat(outputs)
+flash.flash_attn_varlen_func = reference
+def cached(q, keys, values, k, v, cache_seqlens, cache_batch_idx):
+    keys[cache_batch_idx,cache_seqlens] = k[:,0]
+    values[cache_batch_idx,cache_seqlens] = v[:,0]
+    out = []
+    for i,(slot,pos) in enumerate(zip(cache_batch_idx,cache_seqlens)):
+        key, val = (t[slot,:pos+1].transpose(0,1) for t in (keys,values))
+        out.append(scaled_dot_product_attention(q[i].transpose(0,1),key,val).transpose(0,1))
+    return torch.stack(out)
+flash.flash_attn_with_kvcache = cached
+with patch.dict(sys.modules, flash_attn=flash):
+    from qwen_compact import CompactQwen
 
 
 class PrefixTests(unittest.TestCase):

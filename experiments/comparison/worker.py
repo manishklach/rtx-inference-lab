@@ -116,7 +116,7 @@ async def serve(generate, output, metadata, lanes=4, count=100):
 
 async def main(name, output):
     import torch
-    from bench.datasets import random_dataset
+    from rtx_benchmark import random_dataset
     generate, engine = adapter(name)
     async def warm_one(req):
         async for _ in generate(req):

@@ -13,11 +13,10 @@ from pathlib import Path
 from dataclasses import asdict
 
 ROOT = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT / "huang-reference"))
-from bench.datasets import random_dataset
-from bench.driver import arrival_times
-from bench.metrics import summarize
-from bench.types import RequestRecord
+from rtx_benchmark import random_dataset
+from rtx_benchmark import arrival_times
+from rtx_benchmark import summarize
+from rtx_benchmark import RequestRecord
 
 
 def main():

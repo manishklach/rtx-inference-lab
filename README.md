@@ -122,7 +122,7 @@ The fixed workload used 64 requests, 32 input tokens and 32 generated tokens eac
 
 ## Run and verify
 
-Clone with `git clone --recurse-submodules https://github.com/manishklach/rtx-inference-lab.git`. The `huang-reference` submodule pins the final upstream commit. Installation details, engine tags, model revisions, worker layout, and replay commands are in the [reproduction guide](docs/reproduce.md).
+Clone with `git clone https://github.com/manishklach/rtx-inference-lab.git`. The local benchmark module implements Eason Huang's seeded workload, arrival schedule and metric definitions. Compatibility was checked against [Huang's pinned reference](https://github.com/GuyOnWifi/scheduler/tree/94621b348442bbf46ed738a544de6bb1a280d1e2) and 256 archived burst and paced summaries. Installation details, engine tags, model revisions, worker layout, and replay commands are in the [reproduction guide](docs/reproduce.md).
 
 ```bash
 python -m unittest discover -s tests -p test_traces.py -v

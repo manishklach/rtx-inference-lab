@@ -8,7 +8,7 @@ from pathlib import Path
 import torch
 
 sys.path.insert(0, os.getcwd())
-from bench.datasets import random_dataset
+from rtx_benchmark import random_dataset
 from qwen_dense import DenseQwen
 
 engine = DenseQwen()

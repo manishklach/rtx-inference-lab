@@ -1,6 +1,6 @@
 """Ideal block-aligned reusable prefix, assuming sequential requests and no evictions."""
 from compare import random_dataset
-from bench.datasets import shared_prefix_dataset
+from rtx_benchmark import shared_prefix_dataset
 
 
 def opportunity(rows, block=16):

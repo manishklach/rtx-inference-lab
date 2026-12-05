@@ -7,10 +7,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "huang-reference"))
-from bench.datasets import random_dataset
-from bench.metrics import summarize
-from bench.types import RequestRecord
+sys.path.append(str(ROOT))
+from rtx_benchmark import random_dataset
+from rtx_benchmark import summarize
+from rtx_benchmark import RequestRecord
 
 ENGINES = ("mix4096-upload", "wave-fifo", "vllm", "sglang")
 ORDERS = ((0,1,3,2), (1,2,0,3), (2,3,1,0), (3,0,2,1))

@@ -3,7 +3,7 @@ from collections import deque
 import torch
 from torch.nn.functional import scaled_dot_product_attention
 from transformers import AutoModelForCausalLM
-from bench.types import TokenEvent
+from rtx_benchmark import TokenEvent
 
 
 class DenseQwen:

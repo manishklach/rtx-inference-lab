@@ -1,17 +1,10 @@
 """Audit the three-policy confirmation from individual client timestamps and IDs."""
 import json
-import sys
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-# Other tests import the repository's bench.py. Load the upstream bench package
-# in an isolated module namespace so discovery order cannot select the wrong one.
-with patch.dict(sys.modules), patch.object(sys, "path", [str(ROOT / "huang-reference"), *sys.path]):
-    sys.modules.pop("bench", None)
-    from bench.datasets import random_dataset
-    from bench.metrics import percentile
+from rtx_benchmark import random_dataset, percentile
 
 
 class BurstConfirmation(unittest.TestCase):

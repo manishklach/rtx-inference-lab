@@ -6,7 +6,7 @@ import torch
 from transformers import AutoModelForCausalLM
 
 sys.path.insert(0, "/tmp/final")
-from bench.datasets import random_dataset
+from rtx_benchmark import random_dataset
 
 
 @torch.inference_mode()

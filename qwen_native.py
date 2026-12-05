@@ -7,9 +7,9 @@ from dataclasses import replace
 from pathlib import Path
 
 sys.path.insert(0, os.getcwd())
-from bench.datasets import random_dataset
-from bench.driver import arrival_times, drive
-from bench.metrics import summarize
+from rtx_benchmark import random_dataset
+from rtx_benchmark import arrival_times, drive
+from rtx_benchmark import summarize
 
 engine_name, mode = sys.argv[1:]
 if engine_name == "ours":

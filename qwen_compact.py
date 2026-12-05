@@ -8,7 +8,7 @@ import torch
 import torch.nn.functional as F
 from flash_attn import flash_attn_varlen_func, flash_attn_with_kvcache
 from transformers import AutoModelForCausalLM
-from bench.types import TokenEvent
+from rtx_benchmark import TokenEvent
 
 
 @dataclass

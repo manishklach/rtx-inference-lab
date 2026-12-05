@@ -46,7 +46,7 @@ def pack_rows(rows):
 
 
 def unpack_rows(data):
-    from bench.types import Request
+    from rtx_benchmark import Request
 
     if data[0] & 128:
         from burst_policy import unpack18
@@ -70,7 +70,7 @@ def unpack_rows(data):
 def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False, socket_transport=False, comparison_warmup=False, prefix_trial=None):
     sys.path.insert(0, "/tmp/final")
     from qwen_compact import CompactQwen
-    from bench.datasets import random_dataset
+    from rtx_benchmark import random_dataset
 
     if policies:
         from burst_policy import POLICIES, encode_events
@@ -117,8 +117,8 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
     if prefix_trial:
         import torch
         from prefix_cache import PrefixCache
-        from bench.datasets import shared_prefix_dataset
-        from bench.types import Request
+        from rtx_benchmark import shared_prefix_dataset
+        from rtx_benchmark import Request
         if prefix_trial.endswith("-on"):
             engine.prefix_cache = PrefixCache()
         if prefix_trial.startswith("warm"):
@@ -233,16 +233,16 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
 
 
 def client(args):
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "huang-reference"))
-    from bench.datasets import random_dataset
-    from bench.driver import arrival_times
-    from bench.types import RequestRecord
-    from bench.metrics import summarize
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from rtx_benchmark import random_dataset
+    from rtx_benchmark import arrival_times
+    from rtx_benchmark import RequestRecord
+    from rtx_benchmark import summarize
 
     clock = time.perf_counter
     rows = random_dataset(100, 512, 128, 0.8, 0)
     if args.prefix_trial:
-        from bench.datasets import shared_prefix_dataset
+        from rtx_benchmark import shared_prefix_dataset
         rows = shared_prefix_dataset(100, 384, 128, 128, 0.8, 0)
     ssh = [
         "ssh",

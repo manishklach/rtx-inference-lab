@@ -42,7 +42,7 @@ On the full burst, the optimized and original projection paths matched 99 of 100
 
 ## Reproduce
 
-Follow the [v0.3 setup](../v03/README.md) on a 24 GB RTX 3090. Copy the current qwen_compact.py, qwen_kernels.py, experiments/v02/wire.py and experiments/v03/burst_policy.py to /tmp on the worker alongside the pinned upstream checkout at /tmp/final. Run the following from the client repository root.
+Follow the [v0.3 setup](../v03/README.md) on a 24 GB RTX 3090. Copy the current qwen_compact.py, qwen_kernels.py, experiments/v02/wire.py and experiments/v03/burst_policy.py to /tmp on the worker alongside rtx_benchmark.py; the worker Python environment lives at /tmp/final/.venv. Run the following from the client repository root.
 
 ```sh
 python experiments/v02/wire.py --host USER@HOST --port PORT --key KEY --known-hosts HOSTS --lanes 4 --group 4 --bucket-step 8 --policies baseline,mix4096-upload,wave-fifo,mix4096-upload,wave-fifo,baseline,wave-fifo,baseline,mix4096-upload,wave-fifo,mix4096-upload,baseline,mix4096-upload,baseline,wave-fifo,baseline,wave-fifo,mix4096-upload --out results

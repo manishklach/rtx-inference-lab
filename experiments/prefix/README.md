@@ -10,7 +10,7 @@ The seed-0 workload contains 100 requests, 51,443 input IDs, a common 384-token 
 
 ## Matched RTX 3090 comparison
 
-Use the [v0.4.0 worker environment](../v04/README.md). Copy this release's qwen_compact.py, qwen_kernels.py, prefix_cache.py, experiments/v03/burst_policy.py and experiments/v02/wire.py to /tmp on the worker. Also copy experiments/prefix/check_gpu.py to /tmp and run the GPU numerical preflight there:
+Use the [v0.4.0 worker environment](../v04/README.md). Copy this release's rtx_benchmark.py, qwen_compact.py, qwen_kernels.py, prefix_cache.py, experiments/v03/burst_policy.py and experiments/v02/wire.py to /tmp on the worker. Also copy experiments/prefix/check_gpu.py to /tmp and run the GPU numerical preflight there:
 
     cd /tmp/final
     .venv/bin/python /tmp/check_gpu.py

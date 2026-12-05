@@ -9,7 +9,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/"experiments/comparison"))
 from compare import ORDERS, metrics
-from bench.datasets import shared_prefix_dataset
+from rtx_benchmark import shared_prefix_dataset
 
 
 def main():

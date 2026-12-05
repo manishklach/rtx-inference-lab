@@ -7,7 +7,7 @@ from pathlib import Path
 import torch
 
 sys.path.insert(0, "/tmp/final")
-from bench.types import Request
+from rtx_benchmark import Request
 from qwen_compact import CompactQwen
 
 

@@ -10,8 +10,8 @@ import time
 import os
 
 sys.path.insert(0, os.getcwd())
-from bench.types import Request
-from bench.datasets import random_dataset
+from rtx_benchmark import Request
+from rtx_benchmark import random_dataset
 
 
 def main():
