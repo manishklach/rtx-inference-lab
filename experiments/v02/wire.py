@@ -130,6 +130,8 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
             engine.prefix_cache.reset_counts()
         torch.cuda.synchronize()
         torch.cuda.reset_peak_memory_stats()
+        from peak_vram import PeakVRAM
+        device_memory = PeakVRAM()
     inbox = queue.Queue()
     forward_stream = None
 
@@ -213,7 +215,7 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
             extra = b""
             if prefix_trial:
                 stats = engine.prefix_cache.stats() if engine.prefix_cache is not None else {}
-                stats.update(peak_allocated_bytes=torch.cuda.max_memory_allocated(),
+                stats.update(peak_device_bytes=device_memory.finish(), peak_allocated_bytes=torch.cuda.max_memory_allocated(),
                              peak_reserved_bytes=torch.cuda.max_memory_reserved(),
                              gpu=torch.cuda.get_device_name(), torch_version=torch.__version__)
                 extra = json.dumps(stats).encode()
@@ -256,6 +258,8 @@ def client(args):
         "-p",
         args.port,
     ]
+    if args.prefix_trial:
+        ssh.extend(['-o', 'ConnectionAttempts=3'])
     command_ssh = list(ssh)
     if args.interactive_return:
         command_ssh[command_ssh.index('-T')] = '-tt'
@@ -276,6 +280,10 @@ def client(args):
     if args.external_engine:
         name = args.external_engine
         cmd[-1] = f"cd /tmp/final && /tmp/{name}-venv/bin/python -u /tmp/comparison_worker.py {name}"
+        if args.prefix_trial:
+            cmd[-1] += " --prefix-trial " + args.prefix_trial
+    if args.prefix_trial:
+        cmd[-1] = "export HF_HUB_OFFLINE=1; " + cmd[-1]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     args.out.mkdir(parents=True, exist_ok=True)
     links = []
@@ -404,6 +412,8 @@ def client(args):
                 result["cache_stats"] = json.loads(timing[17:])
             if args.external_engine:
                 result["external"] = json.loads(timing[17:])
+                if args.prefix_trial:
+                    result["cache_stats"] = result["external"].pop("cache_stats")
                 for key in ("capacity", "budget", "bucket_step"):
                     result.pop(key)
             if args.socket_transport:
@@ -478,7 +488,7 @@ if __name__ == "__main__":
         args.repeats = len(args.policies)
     if (args.interactive_return or args.socket_transport) and args.lanes < 2:
         p.error("Interactive return requires separate upload lanes")
-    if args.prefix_trial and (len(args.policies) != 1 or args.profile_steps or args.external_engine):
+    if args.prefix_trial and (len(args.policies) != 1 or args.profile_steps):
         p.error("Prefix comparison requires a single custom policy in a fresh worker")
     if args.comparison_warmup and not args.policies:
         p.error("Comparison warmup requires a named policy")

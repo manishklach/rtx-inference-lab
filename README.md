@@ -11,13 +11,15 @@ How fast can one 24 GB RTX 3090 serve 100 simultaneous Qwen3-0.6B requests, and 
 
 The scheduling experiments use a 50,530-input-token burst. The cache experiment uses 51,443 input tokens with a common prefix. Compare policies against the control in their own experiment. In eight matched cache-off bursts per engine, shortest-first reached 3,279 output tok/s, large initial prefill 3,254, vLLM 2,883 and SGLang 2,358. vLLM had the shortest p99 inter-token gap at 79 ms. [Four-way measurements and traces](experiments/comparison/README.md)
 
+The [four-engine shared-prefix comparison](experiments/comparison/results/rtx3090-shared/README.md) includes 128 matched bursts. With the prefix primed and caching enabled, large initial prefill delivered 3,556 tok/s and vLLM had the shortest p99 inter-token gap at 54 ms.
+
 ## Reading the prefix-cache traces
 
 ![Four paired plots of throughput, median and p99 time to first token, and p99 inter-token gap for cache off and on, cold and primed](docs/cache-bursts.png)
 
 Each line joins two bursts in the same block. **Cold** starts with an empty prefix cache on a warmed engine. **Primed** processes a separate request with the common prefix before the timer starts. Higher throughput and shorter waits are better. The low primed-on point is a real 1,513 tok/s burst included in the eight-run median of 3,711 tok/s.
 
-The cold-cache p99 first-token wait fell from **1,358 to 832 ms**, while the p99 gap between successive tokens rose from **66 to 73 ms**. The retained prefix took 42 MiB. Cold peak allocated memory fell by 973 MiB across the whole workload, while peak reserved memory rose by 2 MiB. [Measurements and memory definitions](experiments/prefix/README.md) · [All 32 traces](experiments/prefix/results/rtx3090/wave-fifo/) · [Regenerate the plots](docs/plot_cache_bursts.py)
+The cold-cache p99 first-token wait fell from **1,358 to 832 ms**, while the p99 gap between successive tokens rose from **66 to 73 ms**. The retained prefix took 42 MiB. Cold peak allocated memory fell by 973 MiB across the whole workload, while peak reserved memory rose by 2 MiB. [Measurements and memory definitions](experiments/prefix/README.md) Â· [All 32 traces](experiments/prefix/results/rtx3090/wave-fifo/) Â· [Regenerate the plots](docs/plot_cache_bursts.py)
 
 ## v0.5.0 cross-request prefix caching
 
@@ -34,9 +36,9 @@ Each of 36 CPU scenarios replayed 5,000 sequential requests from a cold cache. W
 | Two prefixes share 80% of selection probability | 4 | 85.04% | 63.78% | 744 |
 | Fixed rotation | 8 | 99.84% | 74.88% | 0 |
 
-In fixed rotation, seven other prefixes arrive before the first one returns. Four entries evict it too soon. Eight entries retain every prefix after its first miss. Each hit reuses 384 of 512 input tokens, giving a 75% token-reuse ceiling. [All 36 results](experiments/prefix/cpu_sweep.csv) · [Reproduce the sweep](experiments/prefix/cpu_sweep.py)
+In fixed rotation, seven other prefixes arrive before the first one returns. Four entries evict it too soon. Eight entries retain every prefix after its first miss. Each hit reuses 384 of 512 input tokens, giving a 75% token-reuse ceiling. [All 36 results](experiments/prefix/cpu_sweep.csv) Â· [Reproduce the sweep](experiments/prefix/cpu_sweep.py)
 
-[Innovation and research breakthroughs](docs/innovation-research-breakthroughs.md) · [Four-way engine comparison and Inkling experiment](experiments/comparison/README.md)
+[Innovation and research breakthroughs](docs/innovation-research-breakthroughs.md) Â· [Four-way engine comparison and Inkling experiment](experiments/comparison/README.md)
 
 ## v0.4.0 burst scheduling
 
@@ -50,7 +52,7 @@ On one Runpod RTX 3090, the BF16 Qwen3-0.6B decoder delivered **3,064 generated 
 
 **Why the median rose while p99 fell.** The new policy gives incoming requests up to 100 ms to form a large initial batch. Short prompts that previously started streaming early now wait for more of the burst. Long prompts that previously waited through several admission steps can receive their first token in the same batch. That brought the middle and the tail of the first-token distribution together. Once prefill finished, the GPU could keep decoding with fewer interruptions.
 
-Each figure is the median of six per-burst client measurements on the same warm worker. Four of six bursts exceeded 3,000 output tok/s, beat their matched FIFO p99 TTFT, and kept the p99 gap at or below 88 ms in the same run. [Experiment report](experiments/v04/README.md) · [Confirmation traces](experiments/v04/results/wave-confirmation/)
+Each figure is the median of six per-burst client measurements on the same warm worker. Four of six bursts exceeded 3,000 output tok/s, beat their matched FIFO p99 TTFT, and kept the p99 gap at or below 88 ms in the same run. [Experiment report](experiments/v04/README.md) Â· [Confirmation traces](experiments/v04/results/wave-confirmation/)
 
 ## v0.3.0 burst scheduling
 
@@ -64,9 +66,9 @@ The BF16 Qwen3-0.6B decoder reached **3,102 generated tok/s end to end** on one 
 
 Each burst submitted the same 100 requests (50,530 input tokens). The remote client timed prompt serialization through receipt of the final generated token. Each cell is the median of six per-burst statistics, with all six policy orderings represented on one warm GPU.
 
-The mixed scheduler sends shorter prompts first and lets active streams decode while it admits new prompts. The single-upload variant combines token IDs, slot indices, positions and prompt offsets in one host-to-GPU transfer per admission step. Four persistent network upload connections still carry the burst. [Experiment report and reproduction instructions](experiments/v03/README.md) · [Raw client traces](experiments/v03/results/upload-confirmation/)
+The mixed scheduler sends shorter prompts first and lets active streams decode while it admits new prompts. The single-upload variant combines token IDs, slot indices, positions and prompt offsets in one host-to-GPU transfer per admission step. Four persistent network upload connections still carry the burst. [Experiment report and reproduction instructions](experiments/v03/README.md) Â· [Raw client traces](experiments/v03/results/upload-confirmation/)
 
-How much throughput reaches a user on one RTX 3090, and how long do they wait between tokens? This repository follows two experiments: a DistilGPT2 decoder built with PyTorch primitives, then a BF16 Qwen3-0.6B port compared with Eason Huang’s KV-cache baseline and compiled final engine. The raw client traces include every generated token ID and receipt timestamp.
+How much throughput reaches a user on one RTX 3090, and how long do they wait between tokens? This repository follows two experiments: a DistilGPT2 decoder built with PyTorch primitives, then a BF16 Qwen3-0.6B port compared with Eason Huangâ€™s KV-cache baseline and compiled final engine. The raw client traces include every generated token ID and receipt timestamp.
 
 ## How v0.2.0 reached 3,000 tok/s
 
@@ -83,13 +85,13 @@ The dense decoder spent 61 seconds in decode and 5 seconds in prefill. A finishe
 
 **Between the client and GPU**, four persistent SSH connections uploaded losslessly compressed groups of four prompts to one engine. One stream returned every generated token ID. The client timer started before prompt serialization and stopped at the last token received. Model loading, graph capture, connection setup and text tokenization were outside the timer.
 
-**The latency trade-off depended on load.** Burst submitted all 100 requests together. Across the ten final bursts, the median of the trial p50 TTFTs was 911 ms and the median of the trial p99 inter-token gaps was 155 ms. The table’s latency columns come from separate 100-request Poisson replays at 1.8 requests/s. Immediate slot reuse produced the largest observed TTFT improvement. Later changes raised peak throughput while paced p99 TTFT grew from 943 to 1,631 ms. Each intermediate burst and each paced configuration was measured once. Several changes landed together, so these gains apply to whole configurations.
+**The latency trade-off depended on load.** Burst submitted all 100 requests together. Across the ten final bursts, the median of the trial p50 TTFTs was 911 ms and the median of the trial p99 inter-token gaps was 155 ms. The tableâ€™s latency columns come from separate 100-request Poisson replays at 1.8 requests/s. Immediate slot reuse produced the largest observed TTFT improvement. Later changes raised peak throughput while paced p99 TTFT grew from 943 to 1,631 ms. Each intermediate burst and each paced configuration was measured once. Several changes landed together, so these gains apply to whole configurations.
 
 The [experiment report](experiments/v02/README.md) includes the [confirmation traces](experiments/v02/results/confirmation), reproduction commands, GPU checks and the [29-prompt output-divergence audit](experiments/v02/decisions.csv).
 
 ## v0.1.0 Qwen3 reference comparison
 
-**Huang’s final engine crossed 3,000 generated tokens/s inside the pod. The fastest remote-client run reached 2,566 tokens/s.** All three engines ran on the same 24 GB RTX 3090 in Runpod EU-CZ-1.
+**Huangâ€™s final engine crossed 3,000 generated tokens/s inside the pod. The fastest remote-client run reached 2,566 tokens/s.** All three engines ran on the same 24 GB RTX 3090 in Runpod EU-CZ-1.
 
 | Engine | On-pod burst, tok/s | Streaming client burst, tok/s | Paced median TTFT | Paced p99 TTFT | Paced p99 inter-token gap |
 |---|---:|---:|---:|---:|---:|
@@ -131,13 +133,13 @@ flowchart LR
   O -->|Token event| C[Client]
 ```
 
-Our decoder retains batch slots until the batch finishes. Huang’s final engine combines paged allocation, continuous batching, CUDA graphs, scheduling overlap and compilation. These measurements compare the complete engines; they do not isolate the contribution of each individual optimization.
+Our decoder retains batch slots until the batch finishes. Huangâ€™s final engine combines paged allocation, continuous batching, CUDA graphs, scheduling overlap and compilation. These measurements compare the complete engines; they do not isolate the contribution of each individual optimization.
 
-**Correctness remains open.** On the burst trace, our decoder and Huang’s final engine produced identical full outputs for 71/100 prompts. In a separate Hugging Face BF16 teacher-forced check of up to eight positions per response, our decoder matched 642/656 predictions. Throughput counts the actual output lengths of each run. [Check results](qwen-check.json)
+**Correctness remains open.** On the burst trace, our decoder and Huangâ€™s final engine produced identical full outputs for 71/100 prompts. In a separate Hugging Face BF16 teacher-forced check of up to eight positions per response, our decoder matched 642/656 predictions. Throughput counts the actual output lengths of each run. [Check results](qwen-check.json)
 
 ## DistilGPT2 milestone
 
-The fixed workload used 64 requests, 32 input tokens and 32 generated tokens each. The baseline recomputed each prefix. Adding a KV cache at batch one changed throughput from 334 to 320 tok/s. Increasing the cached batch to 32 reached 9,283 tok/s, and batch 64 reached **19,721 tok/s**. A separate warm Runpod Serverless client test returned all 2,048 IDs at **1,838 tok/s** at batch 64. Five of 64 greedy continuations differed from the baseline. Model, workload and transport differ from the Qwen experiment. [Engine timings](rtx3090-engine.json) · [Serverless round trips](rtx3090-roundtrip.json) · [CPU smoke run](cpu-results.jsonl)
+The fixed workload used 64 requests, 32 input tokens and 32 generated tokens each. The baseline recomputed each prefix. Adding a KV cache at batch one changed throughput from 334 to 320 tok/s. Increasing the cached batch to 32 reached 9,283 tok/s, and batch 64 reached **19,721 tok/s**. A separate warm Runpod Serverless client test returned all 2,048 IDs at **1,838 tok/s** at batch 64. Five of 64 greedy continuations differed from the baseline. Model, workload and transport differ from the Qwen experiment. [Engine timings](rtx3090-engine.json) Â· [Serverless round trips](rtx3090-roundtrip.json) Â· [CPU smoke run](cpu-results.jsonl)
 
 ## Run and verify
 
@@ -160,7 +162,7 @@ python docs/plot_results.py
 | `qwen-{base,ours,final}-{burst,paced}.json` | Per-request outputs, receipt times and summaries |
 | `qwen-*-worker-*.json`, `qwen-final-pipeline-*.json` | On-pod controls and three transport trials |
 
-Huang authored the two tagged reference engines and benchmark dataset/metrics. Our contributions are the dense decoder port, client transport and timing harness, and these RTX 3090 measurements. [Upstream repository](https://github.com/GuyOnWifi/scheduler) · [Huang’s write-up](https://easonhuang.dev/blog/llm_inference_engine)
+Huang authored the two tagged reference engines and benchmark dataset/metrics. Our contributions are the dense decoder port, client transport and timing harness, and these RTX 3090 measurements. [Upstream repository](https://github.com/GuyOnWifi/scheduler) Â· [Huangâ€™s write-up](https://easonhuang.dev/blog/llm_inference_engine)
 
 ## License
 

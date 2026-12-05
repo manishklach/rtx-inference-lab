@@ -13,24 +13,30 @@ REVISION = "c1899de289a04d12100db370d81485cdf75e47ca"
 EOS = {151643, 151645}
 
 
-def adapter(name):
+def adapter(name, cache=False, cached=None):
+    model = MODEL
+    if cached is not None:
+        from huggingface_hub import snapshot_download
+        model = snapshot_download(MODEL, revision=REVISION, local_files_only=True)
     if name == "vllm":
         from vllm import AsyncEngineArgs, AsyncLLMEngine, SamplingParams
         from vllm.sampling_params import RequestOutputKind
         engine = AsyncLLMEngine.from_engine_args(AsyncEngineArgs(
-            model=MODEL, revision=REVISION, dtype="bfloat16", max_model_len=1280,
-            max_num_seqs=100, enable_prefix_caching=False, tensor_parallel_size=1))
+            model=model, revision=REVISION, dtype="bfloat16", max_model_len=1280,
+            max_num_seqs=100, enable_prefix_caching=cache, tensor_parallel_size=1))
 
         async def generate(req):
             params = SamplingParams(temperature=0, max_tokens=req.max_tokens,
                 stop_token_ids=sorted(EOS), detokenize=False, output_kind=RequestOutputKind.DELTA)
             async for step in engine.generate({"prompt_token_ids": req.prompt_ids}, params, str(req.req_id)):
+                if cached is not None and step.num_cached_tokens is not None:
+                    cached[req.req_id] = step.num_cached_tokens
                 yield list(step.outputs[0].token_ids)
     else:
         import sglang as sgl
-        engine = sgl.Engine(model_path=MODEL, revision=REVISION, dtype="bfloat16",
+        engine = sgl.Engine(model_path=model, revision=REVISION, dtype="bfloat16",
             context_length=1280, max_running_requests=100, tp_size=1,
-            disable_radix_cache=True, stream_interval=1, stream_output=True,
+            disable_radix_cache=not cache, stream_interval=1, stream_output=True,
             skip_tokenizer_init=True, attention_backend="triton")
 
         async def generate(req):
@@ -39,6 +45,8 @@ def adapter(name):
                                      stop_token_ids=sorted(EOS), no_stop_trim=True))
             count = 0
             async for step in stream:
+                if cached is not None:
+                    cached[req.req_id] = step["meta_info"]["cached_tokens"]
                 ids = list(step["output_ids"])
                 count += len(ids)
                 if step["meta_info"]["completion_tokens"] != count:
@@ -47,7 +55,7 @@ def adapter(name):
     return generate, engine
 
 
-async def serve(generate, output, metadata, lanes=4, count=100):
+async def serve(generate, output, metadata, lanes=4, count=100, finalize=None):
     from wire import EVENT, HEADER, send, unpack_rows
     clients = asyncio.Queue()
     def connect(reader, writer):
@@ -106,6 +114,8 @@ async def serve(generate, output, metadata, lanes=4, count=100):
                 for task in readers:
                     task.cancel()
             flush()
+            if finalize:
+                metadata["cache_stats"] = finalize()
             send(output, b"T" + struct.pack("<dd", max(arrivals)-min(arrivals),
                 time.perf_counter()-min(arrivals)) + json.dumps(
                 dict(metadata, stream_chunk_sizes=chunks)).encode())
@@ -114,25 +124,50 @@ async def serve(generate, output, metadata, lanes=4, count=100):
                 writer.close()
 
 
-async def main(name, output):
+async def main(name, output, trial=None):
     import torch
     from rtx_benchmark import random_dataset
-    generate, engine = adapter(name)
+    cache = bool(trial and trial.endswith('-on'))
+    cached = {} if trial else None
+    generate, engine = adapter(name, cache, cached)
     async def warm_one(req):
         async for _ in generate(req):
             pass
     await asyncio.gather(*(warm_one(req) for req in random_dataset(100, 512, 128, 0.8, 77)))
+    finalize = None
+    if trial:
+        from peak_vram import PeakVRAM
+        from rtx_benchmark import Request, shared_prefix_dataset
+        rows = shared_prefix_dataset(100,384,128,128,0.8,0)
+        if cache:
+            if name == "vllm":
+                await engine.reset_prefix_cache()
+            else:
+                if not (await engine.tokenizer_manager.flush_cache()).success:
+                    raise RuntimeError('SGLang prefix cache flush failed')
+        if trial.startswith("warm"):
+            await warm_one(Request(0, rows[0].prompt_ids[:384] + [42,43], 1))
+        cached.clear()
+        meter = PeakVRAM()
+        def finalize():
+            if set(cached) != set(range(100)):
+                raise ValueError("Missing per-request cached-token telemetry")
+            return dict(hit_requests=sum(n > 0 for n in cached.values()),
+                        reused_tokens=sum(cached.values()), requests=len(rows),
+                        prompt_tokens=sum(len(r.prompt_ids) for r in rows),
+                        cached_tokens_by_request=cached, peak_device_bytes=meter.finish())
     await serve(generate, output, dict(engine=name, version=version(name),
         model=MODEL, revision=REVISION, torch=torch.__version__, cuda=torch.version.cuda,
-        gpu=torch.cuda.get_device_name(), prefix_cache=False))
+        gpu=torch.cuda.get_device_name(), prefix_cache=cache), finalize=finalize)
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("engine", choices=["vllm", "sglang"])
+    p.add_argument('--prefix-trial', choices=['cold-off','cold-on','warm-off','warm-on'])
     args = p.parse_args()
     sys.path.insert(0, "/tmp/final")
     # Libraries and child processes may log to stdout. Reserve the wire descriptor.
     with os.fdopen(os.dup(1), "wb") as output:
         os.dup2(2, 1)
-        asyncio.run(main(args.engine, output))
+        asyncio.run(main(args.engine, output, args.prefix_trial))
