@@ -48,6 +48,9 @@ def pack_rows(rows):
 def unpack_rows(data):
     from bench.types import Request
 
+    if data[0] & 128:
+        from burst_policy import unpack18
+        return unpack18(data, Request)
     n = data[0]
     offset = 1 + n * ROW.size
     ids = array.array("I")
@@ -64,7 +67,7 @@ def unpack_rows(data):
     return rows
 
 
-def serve(capacity, budget, lanes, bucket_step):
+def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False):
     sys.path.insert(0, "/tmp/final")
     from qwen_compact import CompactQwen
     from bench.datasets import random_dataset
@@ -77,6 +80,7 @@ def serve(capacity, budget, lanes, bucket_step):
     while engine.has_unfinished():
         engine.step()
     inbox = queue.Queue()
+    forward_stream = None
 
     def reader(stream):
         while (packet := read(stream)) is not None:
@@ -92,13 +96,23 @@ def serve(capacity, budget, lanes, bucket_step):
             listener.bind(("127.0.0.1", 0))
             listener.listen(lanes)
             print("READY", listener.getsockname()[1], flush=True)
-            for _ in range(lanes):
+            for lane in range(lanes):
                 conn, _ = listener.accept()
+                if lane == 0 and policies:
+                    conn.setsockopt(socket.IPPROTO_TCP,socket.TCP_NODELAY,1)
+                    forward_stream = conn.makefile("wb")
                 stream = conn.makefile("rb")
                 conn.sendall(b"R")
                 threading.Thread(target=reader, args=(stream,), daemon=True).start()
+    steps = []
     finished = 0
     start = None
+    trial = 0
+    if policies:
+        from burst_policy import POLICIES, encode_events
+        engine.budget = POLICIES[policies[0]].budget
+        engine.mixed = POLICIES[policies[0]].mixed
+        engine.single_upload = POLICIES[policies[0]].single_upload
     while True:
         if not engine.has_unfinished() or not inbox.empty():
             item = inbox.get()
@@ -110,20 +124,36 @@ def serve(capacity, budget, lanes, bucket_step):
             for r in rows:
                 engine.add_request(r)
             continue
+        if profile_steps:
+            admitting = bool(engine.waiting and engine.free and (
+                engine.mixed or not engine.live or not engine.just_prefilled))
+            kind = ("mixed" if engine.mixed and engine.live else "prefill") if admitting else "decode"
+            before = time.perf_counter()
         events = engine.step()
-        send(
-            sys.stdout.buffer,
-            b"E"
-            + b"".join(EVENT.pack(e.req_id, e.token_id, e.finished) for e in events),
-        )
+        if profile_steps:
+            computed = time.perf_counter()
+        forwarded = policies and POLICIES[policies[trial]].forwarded_return
+        output = forward_stream if forwarded else sys.stdout.buffer
+        packet = (encode_events(events) if forwarded else
+                  b"E" + b"".join(EVENT.pack(e.req_id, e.token_id, e.finished) for e in events))
+        send(output,packet)
+        if profile_steps:
+            steps.append((kind, len(events), computed - before, time.perf_counter() - computed))
         finished += sum(e.finished for e in events)
         if finished == 100:
             send(
-                sys.stdout.buffer,
+                output,
                 b"T"
-                + struct.pack("<dd", received - start, time.perf_counter() - start),
+                + struct.pack("<dd", received - start, time.perf_counter() - start)
+                + (json.dumps(steps).encode() if profile_steps else b""),
             )
             finished, start = 0, None
+            steps.clear()
+            trial += 1
+            if trial < len(policies):
+                engine.budget = POLICIES[policies[trial]].budget
+                engine.mixed = POLICIES[policies[trial]].mixed
+                engine.single_upload = POLICIES[policies[trial]].single_upload
 
 
 def client(args):
@@ -151,7 +181,9 @@ def client(args):
         *ssh,
         args.host,
         f"cd /tmp/final && .venv/bin/python -u /tmp/wire.py --serve --capacity {args.capacity} "
-        f"--budget {args.budget} --lanes {args.lanes} --bucket-step {args.bucket_step}",
+        f"--budget {args.budget} --lanes {args.lanes} --bucket-step {args.bucket_step}"
+        + (" --profile-steps" if args.profile_steps else "")
+        + (" --policies " + ",".join(args.policies) if args.policies else ""),
     ]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     args.out.mkdir(parents=True, exist_ok=True)
@@ -177,6 +209,10 @@ def client(args):
                     raise RuntimeError("SSH forwarding unavailable")
             streams = [link.stdin for link in links]
         for trial in range(args.repeats):
+            policy = None
+            if args.policies:
+                from burst_policy import POLICIES, decode_events, pack18
+                policy = POLICIES[args.policies[trial]]
             times = arrival_times(
                 100, 1.8 if args.paced else float("inf"), 1, random.Random(0)
             )
@@ -186,13 +222,16 @@ def client(args):
             ]
             tokens = [[] for _ in rows]
             start = clock()
+            upload_rows = (sorted(rows,key=lambda r: len(r.prompt_ids))
+                           if policy and policy.short_first else rows)
 
             def upload(lane, stream):
                 size = 1 if args.paced else args.group
                 for i in range(lane * size, len(rows), size * len(streams)):
                     if args.paced:
                         time.sleep(max(0, start + times[i] - clock()))
-                    send(stream, pack_rows(rows[i : i + size]))
+                    group = upload_rows[i : i + size]
+                    send(stream, pack18(group) if policy and policy.narrow_ids else pack_rows(group))
 
             senders = [
                 threading.Thread(target=upload, args=(i, s))
@@ -201,20 +240,22 @@ def client(args):
             for sender in senders:
                 sender.start()
             done = set()
+            output = links[0].stdout if policy and policy.forwarded_return else proc.stdout
             while len(done) < len(rows):
-                packet = read(proc.stdout)
+                packet = read(output)
                 elapsed = clock() - start
-                if not packet or packet[:1] != b"E":
+                if not packet or packet[:1] not in (b"E",b"B"):
                     raise RuntimeError("Expected token events")
-                for i, t, end in EVENT.iter_unpack(packet[1:]):
+                events = decode_events(packet[1:]) if packet[:1] == b"B" else EVENT.iter_unpack(packet[1:])
+                for i, t, end in events:
                     tokens[i].append(t)
                     records[i].token_times.append(elapsed)
                     if end:
                         done.add(i)
-            timing = read(proc.stdout)
+            timing = read(output)
             if timing[:1] != b"T":
                 raise RuntimeError("Missing worker timing")
-            arrival_span, worker_span = struct.unpack("<dd", timing[1:])
+            arrival_span, worker_span = struct.unpack("<dd", timing[1:17])
             for sender in senders:
                 sender.join()
             summary = summarize(records, elapsed, [50, 99])
@@ -231,7 +272,11 @@ def client(args):
                 tokens=tokens,
                 records=[vars(r) for r in records],
             )
+            if args.profile_steps:
+                result["step_profile"] = json.loads(timing[17:])
             mode = "paced" if args.paced else "burst"
+            if policy:
+                result.update(policy=args.policies[trial], budget=policy.budget)
             (args.out / f"binary-{mode}-{trial + 1}.json").write_text(
                 json.dumps(result)
             )
@@ -260,6 +305,7 @@ def client(args):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
+    p.add_argument("--profile-steps", action="store_true")
     p.add_argument("--serve", action="store_true")
     p.add_argument("--capacity", type=int, default=100)
     p.add_argument("--budget", type=int, default=8192)
@@ -268,11 +314,21 @@ if __name__ == "__main__":
     p.add_argument("--lanes", type=int, default=1, choices=range(1, 9))
     p.add_argument("--bucket-step", type=int, default=0)
     p.add_argument("--paced", action="store_true")
+    p.add_argument("--policies", default="", help="Comma-separated burst policies, one per trial")
     p.add_argument("--out", type=Path, default=Path("experiments/v02/results"))
     for name in ("host", "port", "key", "known-hosts"):
         p.add_argument("--" + name)
     args = p.parse_args()
+    args.policies = args.policies.split(",") if args.policies else []
+    if args.policies:
+        if not args.serve:
+            sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"experiments/v03"))
+        from burst_policy import POLICIES
+        if (args.paced or any(name not in POLICIES for name in args.policies)
+            or (args.lanes == 1 and any(POLICIES[n].forwarded_return for n in args.policies))):
+            p.error("Select known policies for a simultaneous burst")
+        args.repeats = len(args.policies)
     if args.serve:
-        serve(args.capacity, args.budget, args.lanes, args.bucket_step)
+        serve(args.capacity, args.budget, args.lanes, args.bucket_step, args.policies, args.profile_steps)
     else:
         client(args)

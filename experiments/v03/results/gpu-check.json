@@ -1,0 +1,8 @@
+{
+  "sampled_rows": 4,
+  "agreement": 4,
+  "worst_winner_gap": 0.0,
+  "max_absolute_logit_delta": 0.22265625,
+  "mixed_steps": 4,
+  "completed": 5
+}
