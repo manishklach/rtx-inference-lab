@@ -22,8 +22,11 @@ def main():
     parser.add_argument("--fused-decode",action="store_true")
     parser.add_argument("--output",type=Path)
     parser.add_argument("--prompt-file",type=Path)
+    parser.add_argument("--suffix-start",type=int,default=6800)
     parser.add_argument("--fixed-length",action="store_true")
     args=parser.parse_args()
+    if args.suffix_start != 6800 and (not args.suffix_width or args.suffix_start < 5):
+        parser.error("Custom activation requires --suffix-width and a start of at least 5")
     if (args.prompt_file or args.fixed_length) and not args.output:
         parser.error("Custom workloads require a separate output directory")
     if args.fixed_length and args.model != "qwen":
@@ -40,7 +43,8 @@ def main():
             "cd /tmp/long && HF_HUB_OFFLINE=1 /tmp/final/.venv/bin/python -u worker.py "+args.model+(" --fused-decode" if args.fused_decode else "")
             +(f" --decode-splits {args.decode_splits}" if args.decode_splits else "")
             +(f" --suffix-width {args.suffix_width}" if args.suffix_width else "")
-            +(" --fixed-length" if args.fixed_length else "")],
+            +(" --fixed-length" if args.fixed_length else "")
+            +(f" --suffix-start {args.suffix_start}" if args.suffix_start != 6800 else "")],
             stdin=subprocess.PIPE,stdout=subprocess.PIPE) as proc:
         try:
             while True:
@@ -79,7 +83,8 @@ def main():
                     if args.model == "qwen" and args.output:
                         result["decoder_options"] = dict(fused_decode=args.fused_decode,
                                                         decode_splits=args.decode_splits or 0,
-                                                        suffix_width=args.suffix_width or 0)
+                                                        suffix_width=args.suffix_width or 0,
+                                                        suffix_start=args.suffix_start)
                     tmp=path.with_suffix(".tmp")
                     tmp.write_text(json.dumps(result,ensure_ascii=True),encoding="utf-8")
                     tmp.replace(path)
