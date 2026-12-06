@@ -14,11 +14,49 @@ How fast can one 24 GB RTX 3090 serve 100 simultaneous Qwen3-0.6B requests, and 
 
 The scheduling experiments use a 50,530-input-token burst. The cache experiment uses 51,443 input tokens with a common prefix. Compare policies against the control in their own experiment. In eight matched cache-off bursts per engine, shortest-first reached 3,279 output tok/s, large initial prefill 3,254, vLLM 2,883 and SGLang 2,358. vLLM had the shortest p99 inter-token gap at 79 ms. [Four-way measurements and traces](experiments/comparison/README.md)
 
+## How a request moves through the engine
+
+```mermaid
+flowchart LR
+    A[Remote client submits prompt] --> B[Worker admission queue]
+    B --> C[Scheduler selects prompts and live streams]
+    C --> D[Prefill prompt and populate KV slots]
+    D --> E[GPU decodes next tokens]
+    E -->|Unfinished requests| C
+    E --> F[Worker emits token events]
+    F --> G[Remote client receives tokens]
+```
+
+Time to first token starts at client submission and ends at the first receipt. The p99 inter-token gap measures pauses between receipts within a request. A worker timestamp at emission lets us investigate whether a pause was already visible before delivery.
+
+| Follow the experiments | What the graph measures |
+|---|---|
+| [How a 100-request burst crossed 3,000 tok/s](docs/blog/from-106-to-3000.md) | Aggregate generated tokens received per second while many users share the GPU |
+| [What happens during one 8K answer](docs/blog/one-long-answer.md) | Decode rate as the KV history grows, with client TTFT, token gaps and output checks |
+| [Research record across releases](docs/innovation-research-breakthroughs.md) | Implementations, matched controls, numerical checks and hardware-specific results |
+
+The warm-burst graph shows why throughput alone was insufficient. Each point represents one timed burst. A run could exceed 3,500 tok/s and still miss the first-token deadline.
+
+![Warm RTX 3090 bursts showing throughput, token gaps and both first-token latency percentiles](experiments/v10/warm-delivery.png)
+
 ## Qwen at 8K on RTX 3090
 
 On one RTX 3090, Qwen3-0.6B delivered **646.4 client tok/s over the final 1,000 tokens** of the 8,192-token code answer, up from 242.0 with the original decoder. All four candidate runs exceeded 300 tok/s and matched every reference token ID and the decoded text.
 
 Across four matched pairs, whole-answer throughput rose from 281.1 to 319.2 tok/s. Median client time to first token (TTFT) rose from 411.2 to 433.8 ms, while the median of the per-answer p99 inter-token gaps fell from 30.1 to 22.3 ms. **One of four pairs** improved throughput and kept both client latency measures at or below its control.
+
+After 6,800 output tokens, the worker can verify a repeated continuation in one Qwen pass. The decision below is made again as the answer grows.
+
+```mermaid
+flowchart TD
+    A[Look up the last five tokens in this answer] --> B{Earlier matching suffix?}
+    B -->|No usable continuation| C[Run one ordinary decode step]
+    B -->|Yes| D[Propose up to three following IDs]
+    D --> E[Qwen evaluates all proposed positions causally]
+    E --> F[Emit matching prefix and next Qwen prediction]
+    C --> G[Advance the committed KV position]
+    F --> G
+```
 
 ![Final-1K speed, first-token latency and p99 gap for each matched Qwen pair](experiments/v11/paired-client.png)
 

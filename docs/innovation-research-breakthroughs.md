@@ -2,13 +2,31 @@
 
 The lab follows one question across releases: what changes when success is measured at the remote client, all the way from prompt upload to receipt of the last token? Its contribution is the sequence of controlled experiments, decoder implementations, numerical checks and published client traces on a consumer RTX 3090. KV caching, continuous batching and CUDA graphs are established techniques. The evidence here supports claims about this implementation and these workloads.
 
+## Release record and measurement boundaries
+
+Three experiments use different clocks or denominators. The DistilGPT2 prototype measured fixed-size batches. The Qwen burst tests counted all generated tokens received across 100 requests. The long-answer tests timed one stream, down to the final 1,000 tokens. The following record gives each result its own workload and control.
+
+| Milestone | Achievement and trade-off |
+|---|---|
+| DistilGPT2 prototype | On 64 short requests, batch-one KV caching changed 334 to 320 engine tok/s. A cached batch of 64 reached 19,721 engine tok/s. A separate warm Serverless round trip returned 2,048 IDs at 1,838 tok/s. Five continuations differed from the baseline. [Engine timings](../rtx3090-engine.json) · [Round trips](../rtx3090-roundtrip.json) |
+| v0.1–v0.2 · Reference, correctness and throughput | Reproduced Eason Huang's workload and compared worker and client clocks. Packed prefill and early slot reuse lifted the dense decoder from 106 to 1,157 tok/s. Fused kernels and larger prefills reached 1,849. Finer CUDA graphs and four binary upload connections reached a median 3,084 over ten bursts. Replaying the first divergent position reproduced 29/29 dense choices. FP32 preferred the dense token 15 times and Huang's 14 times. Thirteen dense BF16 decisions had tied maximum logits. [Profiles and decision audit](../experiments/v02/README.md) |
+| v0.3–v0.4 · Admission policy | A 4,096-token prefill budget and shortest-first admission reached 3,102 tok/s with 689 ms median TTFT. Large initial prefill later reached 3,064 tok/s with 31 ms p99 gap. It beat FIFO's p99 TTFT in all six matched bursts while raising median TTFT to 1,237 ms. [Mixed admission](../experiments/v03/README.md) · [Bounded initial prefill](../experiments/v04/README.md) |
+| v0.5–v0.5.1 · Prefix caching and reproducibility | Implemented cross-request KV snapshots and made the seeded benchmark harness self-contained. The CPU sweep varied prefix count, repetition pattern and cache capacity over 36 configurations of 5,000 requests. On the 3090 a retained snapshot occupied 42 MiB, yet primed peak allocated memory fell 733 MiB and peak reserved memory held steady in the reported comparison. [Cache sweep, GPU traces and correctness limits](../experiments/prefix/README.md) · [Harness verification](https://github.com/manishklach/rtx-inference-lab/releases/tag/v0.5.1) |
+| v0.6 · Engine comparison | With the 384-token prefix primed, all four engines hit on every request and reused 74.65% of input tokens. Large initial prefill reached 3,556 tok/s and 656 ms median TTFT. vLLM had the shortest p99 gap at 54 ms. SGLang had the shortest p99 TTFT at 839 ms. [Four-engine comparison](../experiments/comparison/README.md) |
+| v0.7 · Concurrency and transport | Traced worker and client at concurrency 1, 8, 16 and 100 on the 3090. On MI300X with vLLM, changing literal uploads and pipe return to prefix uploads and PTY return moved client throughput from 6,067 to 6,579 tok/s and p99 gap from 65 to 48 ms. [Concurrency traces](../experiments/concurrency/README.md) · [AMD transport trial](../experiments/mi300x/README.md) |
+| v0.8–v0.9 · Remote delivery | Moving the receiver onto the pod brought worker and client p99 gaps to about 13 ms. Two of four remote striped trials cleared both throughput and gap targets. Redundant prompt uploads then reduced the worst worker arrival spread from 1,338 to 20.6 ms at twice the prompt bytes. Five of twelve warm bursts met all four client targets. [Placement](../experiments/v08/README.md) · [Upload traces](../experiments/upload/README.md) |
+| v0.10 · Investigating the seven warm misses | Indexed prefill saved a median paired 16.1 ms on the worker with matching first-token IDs. With added return-frame copies, client p99 gap fell from 58.0 to 36.9 ms at 3,679 tok/s. Four of twelve bursts met all targets versus two same-pod controls. Separate single-stream runs measured whole-answer Qwen at 285–318 tok/s and quantized Inkling at 104–106 on identical prompts. [Paired profiles](../experiments/v10/README.md) · [Long-answer results](../experiments/long_answers/README.md) |
+| v0.11 · Late decode and output preservation | Qwen's four-position verifier raised final-1K throughput from 242.0 to 646.4 tok/s on the repetitive code answer. All four candidates matched every reference ID. Only one pair met both latency conditions as well. On Inkling prose, backend sampling delivered 102.5 versus 98.5 final-1K tok/s, with a longer client p99 gap. [Paired trials and raw outputs](../experiments/v11/README.md) |
+
+## How the early decoder changed
+
 | Experiment | What we learned | Evidence |
 |---|---|---|
 | Reference reproduction | Huang's final Qwen engine crossed 3,000 tok/s inside the pod, while the fastest remote-client run measured 2,566. Timing boundaries mattered before changing the model code. | [v0.1.0](https://github.com/manishklach/rtx-inference-lab/releases/tag/v0.1.0) |
 | Find wasted decode capacity | The original dense Qwen decoder delivered 106 tok/s and used only 40.5% of allocated decode row slots to emit tokens. Immediate slot reuse, packed prefill and graph replay raised throughput to 1,157. Later compute and transport changes took the end-to-end median to 3,084 tok/s. | [Implementation, profiling and output-divergence audit](../experiments/v02/README.md) |
 | Stream while admitting new prompts | At 3,102 tok/s, mixed admission cut median TTFT from 814 to 689 ms and p99 inter-token gap from 156 to 88 ms against same-session FIFO. Long prompts paid for that improvement: p99 TTFT rose from 1,301 to 1,369 ms. Single-upload timing alone could not explain the whole gain. | [v0.3 comparisons and traces](../experiments/v03/README.md) |
 | Change who waits under burst load | A bounded initial prefill produced 3,064 tok/s and a 31 ms p99 gap. Its p99 TTFT beat FIFO in all six matched bursts. Median TTFT rose to 1,237 ms as first tokens arrived together. Four of six bursts met all three targets at once. | [v0.4 confirmation and worker profiles](../experiments/v04/README.md) |
-| Separate reusable KV capacity from reusable prompt computation | A shared-prefix CPU test measured 99 cache hits and 38,016 prompt tokens skipped, with all 300 tested output IDs preserved on a small Qwen3 reference. The 3090 comparison now measures whether these saved projections offset KV copies and temporary memory. | [v0.5 cache experiment](../experiments/prefix/README.md) |
+| Separate reusable KV capacity from reusable prompt computation | A shared-prefix CPU test measured 99 cache hits and 38,016 prompt tokens skipped, with all 300 tested output IDs preserved on a small Qwen3 reference. The subsequent 3090 trials measured peak allocated and reserved memory alongside latency and throughput. | [v0.5 cache experiment](../experiments/prefix/README.md) |
 
 ## Where streaming time goes on RTX and AMD
 
@@ -63,10 +81,6 @@ The 32-prefix runs show the marginal benefit of capacity:
 | Either pattern | 32 | 99.36% | 74.52% | 0 |
 
 Doubling capacity from four to eight entries gained 9.66 percentage points of token reuse under uniform traffic and 3.82 points under skewed traffic. Four entries already captured much of the reuse from the two hot prefixes. At 32 entries, the only misses were the first request for each prefix. These CPU cache-component measurements use small KV tensors. Measuring the latency benefit and VRAM cost at each capacity requires a GPU run. [Full results](../experiments/prefix/cpu_sweep.csv) · [Sweep implementation](../experiments/prefix/cpu_sweep.py)
-
-## Questions still open
-
-How do the two lab policies compare with vLLM and SGLang on the exact same 3090 workload? Can Inkling 2 Mini benefit from speculative decoding on B300 or H200 at realistic concurrency? The comparison harness and Inkling recipe are ready for hardware validation. Neither experiment has produced a competitive GPU result yet. [Comparison protocol](../experiments/comparison/README.md)
 
 ## v0.8.0 · Where the delivery delay accumulated
 
@@ -142,3 +156,9 @@ Client TTFT increased in three pairs, by 7.6, 10.7 and 139.4 ms. Client p99 gap 
 Inkling 2 Mini ran two 8,192-token prose requests per sampling setting on the same RTX 3090. All four reproduced the reference IDs and text. Backend sampling raised final-1K throughput from 98.5 to 102.5 tok/s and whole-answer throughput from 99.2 to 102.7 tok/s. Client TTFT fell from 835.8 to 810.8 ms, while client p99 gap rose from 46.3 to 71.2 ms. Worker p99 gap fell from 12.8 to 11.7 ms. Each setting ran in a separate block on one network path.
 
 [Paired differences](../experiments/v11/paired.csv) · [Individual measurements](../experiments/v11/trials.csv)
+
+## Questions the evidence leaves open
+
+How often does suffix verification help on unfamiliar prose or code with fewer repeated sequences? Can remote TTFT and p99 gap both stay within their controls across more network paths? How much prefix reuse survives when real arrivals interleave tenants and evict entries? The published traces provide controls for each question.
+
+[The burst-serving retrospective](blog/from-106-to-3000.md) · [The single-stream retrospective](blog/one-long-answer.md)
