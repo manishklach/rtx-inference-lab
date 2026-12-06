@@ -17,7 +17,7 @@ The two separate preliminary trials with fused decode updates reached a median 2
 
 ![Fixed-position CUDA timings and individual remote trials](late-decode.png)
 
-The first two suffix pairs ran candidate then control, and the next two ran control then candidate. Controls C–F are the four matched trials. Controls A and B belong to the earlier fusion experiment. Each trial used a fresh warmed worker and a persistent SSH connection for the answer. The primary score covers tokens 7,193–8,192. The historical 248 tok/s figure covered tokens 7,001–8,000. [Paired differences](paired.csv) · [All 18 measured requests](trials.csv) · [Generated text, IDs and both clocks](results/)
+The first two suffix pairs ran candidate then control, and the next two ran control then candidate. Controls Câ€“F are the four matched trials. Controls A and B belong to the earlier fusion experiment. Each trial used a fresh warmed worker and a persistent SSH connection for the answer. The primary score covers tokens 7,193â€“8,192. The historical 248 tok/s figure covered tokens 7,001â€“8,000. [Paired differences](paired.csv) Â· [All 18 measured requests](trials.csv) Â· [Generated text, IDs and both clocks](results/)
 
 ## Release baseline
 

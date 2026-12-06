@@ -122,3 +122,23 @@ Qwen returned 972 words for the 5,000-word prose request. Inkling reached the ca
 ![Remote client TTFT and p99 inter-token gap](../experiments/long_answers/client-latency.png)
 
 [Per-request measurements and generated answers](../experiments/long_answers/README.md)
+
+## Verifying repeated continuations at 8K
+
+On one RTX 3090, Qwen3-0.6B delivered **646.4 client tok/s over the final 1,000 tokens** of the 8,192-token code answer, up from 242.0 with the original decoder. All four candidate runs exceeded 300 tok/s and matched every reference token ID and the decoded text.
+
+At cache positions 512 and 8,192, isolated attention took 30.2 and 61.6 microseconds per layer. Across 28 layers, that increase accounts for an estimated 81% of the measured increase in decoder step time. Update fusion reached 255.7 final-1K tok/s. Fusion with eight fixed attention splits reached 226.4.
+
+After 6,800 generated tokens, the candidate looks for the same five-token suffix earlier in the answer. It proposes up to three following IDs and uses Qwen to verify them in one causal pass. On this repetitive code answer, 390 verification calls delivered 1,390 tokens. The answer still ended mid-string at the length cap. The measurement establishes output preservation on this prompt.
+
+Across four matched pairs, whole-answer throughput rose from 281.1 to 319.2 tok/s. Median client time to first token (TTFT) rose from 411.2 to 433.8 ms, while the median of the per-answer p99 inter-token gaps fell from 30.1 to 22.3 ms. **One of four pairs** improved throughput and kept both client latency measures at or below its control.
+
+Client TTFT increased in three pairs, by 7.6, 10.7 and 139.4 ms. Client p99 gap improved in three pairs. At the worker, median TTFT fell from 26.2 to 21.8 ms and p99 gap rose from 4.27 to 5.43 ms as verified tokens arrived in groups. Drafting starts well after the first token, and these runs do not isolate the cause of the remote TTFT variation.
+
+![Final-1K speed, first-token latency and p99 gap for each matched Qwen pair](../experiments/v11/paired-client.png)
+
+![GPU timings by cache position and final-1K rates for individual Qwen and Inkling runs](../experiments/v11/late-decode.png)
+
+Inkling 2 Mini ran two 8,192-token prose requests per sampling setting on the same RTX 3090. All four reproduced the reference IDs and text. Backend sampling raised final-1K throughput from 98.5 to 102.5 tok/s and whole-answer throughput from 99.2 to 102.7 tok/s. Client TTFT fell from 835.8 to 810.8 ms, while client p99 gap rose from 46.3 to 71.2 ms. Worker p99 gap fell from 12.8 to 11.7 ms. Each setting ran in a separate block on one network path.
+
+[Paired differences](../experiments/v11/paired.csv) · [Individual measurements](../experiments/v11/trials.csv)

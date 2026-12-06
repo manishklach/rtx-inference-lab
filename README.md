@@ -14,9 +14,17 @@ How fast can one 24 GB RTX 3090 serve 100 simultaneous Qwen3-0.6B requests, and 
 
 The scheduling experiments use a 50,530-input-token burst. The cache experiment uses 51,443 input tokens with a common prefix. Compare policies against the control in their own experiment. In eight matched cache-off bursts per engine, shortest-first reached 3,279 output tok/s, large initial prefill 3,254, vLLM 2,883 and SGLang 2,358. vLLM had the shortest p99 inter-token gap at 79 ms. [Four-way measurements and traces](experiments/comparison/README.md)
 
-## Profiling the 8K Qwen code answer
+## Qwen at 8K on RTX 3090
 
-On the RTX 3090, a single layer's measured KV attention time rose from 30 to 62 microseconds between cache positions 512 and 8,192. The v0.11 experiment compares update fusion, fixed attention splits and suffix drafting with Qwen verification. It scores the actual last 1,000 output tokens and checks every ID and the decoded answer against v0.10.0. A separate 3090 experiment measures how backend sampling affects Inkling 2 Mini. [Methods, paired client measurements and traces](experiments/v11/README.md)
+On one RTX 3090, Qwen3-0.6B delivered **646.4 client tok/s over the final 1,000 tokens** of the 8,192-token code answer, up from 242.0 with the original decoder. All four candidate runs exceeded 300 tok/s and matched every reference token ID and the decoded text.
+
+Across four matched pairs, whole-answer throughput rose from 281.1 to 319.2 tok/s. Median client time to first token (TTFT) rose from 411.2 to 433.8 ms, while the median of the per-answer p99 inter-token gaps fell from 30.1 to 22.3 ms. **One of four pairs** improved throughput and kept both client latency measures at or below its control.
+
+![Final-1K speed, first-token latency and p99 gap for each matched Qwen pair](experiments/v11/paired-client.png)
+
+![GPU timings by cache position and final-1K rates for individual Qwen and Inkling runs](experiments/v11/late-decode.png)
+
+[Decoder profile, Inkling sampling comparison and all 18 traces](experiments/v11/README.md)
 
 ## Single-stream long answers
 
