@@ -4,10 +4,10 @@ This guide runs a Python client on your machine and an inference worker on one r
 
 ## 1. Prepare the client
 
-The examples use Bash on Linux, macOS or WSL, Python 3.11+, Git, OpenSSH and NumPy. Run the following on the machine whose network delivery you want to measure. Choose the branch containing the concurrency runner and both GPU paths. Record its exact commit to reproduce the same code later.
+The examples use Bash on Linux, macOS or WSL, Python 3.11+, Git, OpenSSH and NumPy. Run the following on the machine whose network delivery you want to measure. The commands pin the published v0.7.0 release, which includes both GPU paths and the concurrency runner.
 
 ~~~bash
-git clone --branch codex/3090-concurrency https://github.com/manishklach/rtx-inference-lab.git
+git clone --branch v0.7.0 https://github.com/manishklach/rtx-inference-lab.git
 cd rtx-inference-lab
 python3 -m venv .venv-client
 source .venv-client/bin/activate

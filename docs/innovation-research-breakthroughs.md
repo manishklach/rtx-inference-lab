@@ -10,6 +10,28 @@ The lab follows one question across releases: what changes when success is measu
 | Change who waits under burst load | A bounded initial prefill produced 3,064 tok/s and a 31 ms p99 gap. Its p99 TTFT beat FIFO in all six matched bursts. Median TTFT rose to 1,237 ms as first tokens arrived together. Four of six bursts met all three targets at once. | [v0.4 confirmation and worker profiles](../experiments/v04/README.md) |
 | Separate reusable KV capacity from reusable prompt computation | A shared-prefix CPU test measured 99 cache hits and 38,016 prompt tokens skipped, with all 300 tested output IDs preserved on a small Qwen3 reference. The 3090 comparison now measures whether these saved projections offset KV copies and temporary memory. | [v0.5 cache experiment](../experiments/prefix/README.md) |
 
+## Where streaming time goes on RTX and AMD
+
+A GPU can emit tokens steadily while a remote reader sees pauses. To locate the delay, v0.7.0 matches worker emission and client receipt intervals for the same token pairs. Each boundary uses its own clock. [Deploy and reproduce both GPU paths](deploy.md)
+
+### RTX 3090: prompt arrival and return delivery
+
+With literal uploads, later prompts interrupted decode. In four balanced profiled blocks, prefix references cut the median span of prompt arrivals from 326 to 28 ms on the pipe path. The median number of mixed prefill/decode steps fell from four to zero and the worker p99 emission gap fell from 68 to 13 ms. With prefix references, switching the return channel to PTY reduced the profiled client gap from 106 to 66 ms. Six separate unprofiled confirmation bursts gave the 34 ms median below. A final smoke run recorded 159 ms. [Factorial profiles, confirmation and smoke trace](../experiments/v07/README.md)
+
+![Per-burst RTX throughput and gap with medians marked](rtx-v07-confirmation.png)
+
+### MI300X: the same codec with a different inference engine
+
+All 16 vLLM bursts hit the primed cache on every request, restoring 38,400 input IDs. Prefix uploads improved worker throughput with both return channels. With prefix uploads the worker p99 stayed near 18 ms, while the client p99 changed from 95 ms over a pipe to 48 ms over PTY. One prefix/PTY burst still reached 103 ms. This identifies a delivery effect without attributing it to a specific network component. [MI300X traces and timing boundaries](../experiments/mi300x/README.md)
+
+![MI300X four-way transport experiment with individual bursts visible](mi300x-transport.png)
+
+### RTX 3090: aggregate speed and individual experience
+
+Each concurrency limit replayed all 100 prompts on the same 310 W worker. From 16 to 100 outstanding requests, aggregate client throughput rose from 1,630 to 3,674 tok/s while median per-user decode fell from 218 to 106 tok/s. Worker p99 gaps stayed near 16 ms at both loads. Client p99 gaps rose from 26 to 227 ms. At concurrency one, pooled decode speed was 399 tok/s and serial end-to-end throughput was 153 tok/s. [Raw traces and rate definitions](../experiments/concurrency/README.md)
+
+![RTX scaling at four outstanding-request limits](../experiments/concurrency/scaling.png)
+
 ## Four engines with the same prefix
 
 What does a cache hit buy a user? On the shared-prefix burst, caching improved throughput and shortened median and p99 TTFT for all four engines under both starting conditions. Streaming gaps moved in different directions. Each comparison below pairs the same inputs, scheduler and prefix state with cache off and on. Each bar summarizes eight 100-request bursts.

@@ -13,11 +13,19 @@ How fast can one 24 GB RTX 3090 serve 100 simultaneous Qwen3-0.6B requests, and 
 
 The scheduling experiments use a 50,530-input-token burst. The cache experiment uses 51,443 input tokens with a common prefix. Compare policies against the control in their own experiment. In eight matched cache-off bursts per engine, shortest-first reached 3,279 output tok/s, large initial prefill 3,254, vLLM 2,883 and SGLang 2,358. vLLM had the shortest p99 inter-token gap at 79 ms. [Four-way measurements and traces](experiments/comparison/README.md)
 
-The [RTX concurrency sweep](experiments/concurrency/README.md) measures one stream at 399 decode tok/s and 100 outstanding requests at 3,674 aggregate client tok/s, with p95 and p99 gaps at both the worker and client.
+## v0.7.0 · What reaches the client?
 
-## v0.7.0 experiment · Profiling the primed inter-token gap
+**RTX 3090 burst.** Sending the 384-token prefix by reference cut upload traffic from 116,480 to 43,925 bytes. With a raw SSH terminal (PTY) return, the primed decoder delivered **3,846 output tok/s**, **635 ms median and p99 time to first token**, and a **34 ms p99 token gap**. The same-pod cache-on control measured 3,696 tok/s and a 69 ms gap. Five of six candidate bursts beat the historical 54 ms vLLM gap. [RTX confirmation and profiles](experiments/v07/README.md)
 
-On a second RTX 3090 the original primed large-prefill policy measured a 69 ms p99 inter-token gap. Reusing exact prefix IDs on the upload lanes and changing the SSH return channel delivered **3,846 output tok/s**, **635 ms median and p99 TTFT**, and a **34 ms p99 gap**. All six confirmation bursts exceeded 3,500 tok/s; five also fell below the earlier vLLM reference of 54 ms. [Matched controls, profiling method and traces](experiments/v07/README.md)
+![RTX throughput and p99 token gap for each of six bursts per condition](docs/rtx-v07-confirmation.png)
+
+**AMD MI300X.** On vLLM, prefix uploads with PTY return raised client throughput from 6,067 to **6,579 tok/s** versus literal uploads with pipe return. The median p99 gap fell from 65 to **48 ms**. Literal uploads with PTY had the longest median gap, so the choice of return channel depended on the upload format. [MI300X worker and client measurements](experiments/mi300x/README.md)
+
+![MI300X throughput and p99 token gap by upload codec and SSH return channel](docs/mi300x-transport.png)
+
+**One reader versus a full burst.** On a separate 310 W RTX 3090, one stream decoded at **399 tok/s** at the client, or **153 tok/s** including first-token waits. At 100 outstanding requests the client received **3,674 tok/s** in aggregate. Its p99 gap reached **227 ms** while the worker p99 was **16 ms**. The 34 ms confirmation result describes one session. [Concurrency sweep and metric definitions](experiments/concurrency/README.md)
+
+![Throughput, median user decode speed and worker and client gaps at concurrency 1, 8, 16 and 100](experiments/concurrency/scaling.png)
 
 ## v0.6.0 · Four engines serving the same shared prefix
 
