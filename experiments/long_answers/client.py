@@ -16,15 +16,21 @@ def main():
     parser.add_argument("--known-hosts",required=True)
     parser.add_argument("--model",choices=["inkling","qwen"],required=True)
     parser.add_argument("--repeats",type=int,default=2)
-    parser.add_argument("--prompt",choices=["svg","prose","code"])
+    parser.add_argument("--prompt",type=str)
     parser.add_argument("--suffix-width",type=int,choices=[2,4,8])
     parser.add_argument("--decode-splits",type=int,choices=range(1,129),metavar="1..128")
     parser.add_argument("--fused-decode",action="store_true")
     parser.add_argument("--output",type=Path)
+    parser.add_argument("--prompt-file",type=Path)
+    parser.add_argument("--fixed-length",action="store_true")
     args=parser.parse_args()
+    if (args.prompt_file or args.fixed_length) and not args.output:
+        parser.error("Custom workloads require a separate output directory")
+    if args.fixed_length and args.model != "qwen":
+        parser.error("--fixed-length requires Qwen")
     if (args.fused_decode or args.decode_splits or args.suffix_width) and (args.model != "qwen" or not args.output):
         parser.error("Qwen decoder experiments need --model qwen and a separate --output directory")
-    prompts=json.loads((HERE/"prompts.json").read_text(encoding="utf-8"))
+    prompts=json.loads((args.prompt_file or HERE/"prompts.json").read_text(encoding="utf-8"))
     if args.prompt:
         prompts={args.prompt: prompts[args.prompt]}
     folder=args.output or HERE/"results"/args.model
@@ -33,7 +39,8 @@ def main():
             "UserKnownHostsFile="+args.known_hosts,"-i",args.key,"-p",args.port,args.host,
             "cd /tmp/long && HF_HUB_OFFLINE=1 /tmp/final/.venv/bin/python -u worker.py "+args.model+(" --fused-decode" if args.fused_decode else "")
             +(f" --decode-splits {args.decode_splits}" if args.decode_splits else "")
-            +(f" --suffix-width {args.suffix_width}" if args.suffix_width else "")],
+            +(f" --suffix-width {args.suffix_width}" if args.suffix_width else "")
+            +(" --fixed-length" if args.fixed_length else "")],
             stdin=subprocess.PIPE,stdout=subprocess.PIPE) as proc:
         try:
             while True:
@@ -67,6 +74,8 @@ def main():
                     result=dict(model=args.model,prompt=kind,repeat=rep,cap=8192,chunks=chunks,
                                 prompt_sha256=hashlib.sha256(prompts[kind].encode()).hexdigest(),
                                 completion_receipt_s=now,**e["done"])
+                    if args.fixed_length:
+                        result["eos_suppressed"] = True
                     if args.model == "qwen" and args.output:
                         result["decoder_options"] = dict(fused_decode=args.fused_decode,
                                                         decode_splits=args.decode_splits or 0,

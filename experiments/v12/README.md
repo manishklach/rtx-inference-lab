@@ -1,0 +1,7 @@
+# v0.12.0 generalization test
+
+Four new prompts request a Pratt parser, a railway journey planner, a fictional archive investigation, and an optics essay. The v0.11 code answer is excluded from model input and scoring. The frozen prompts request varied content. Realized repetitiveness is measured from each output as the fraction of its final 1,000 five-token sequences already seen earlier in that same answer.
+
+One warmed Qwen3-0.6B worker serves one request at a time. The original scalar decoder and the width-four verifier run the same prompt, checkpoint and greedy settings. The verifier starts after token 6,800. Two blocks reverse treatment order (control/suffix, then suffix/control). Each condition starts a fresh worker. Natural EOS is the primary test. The separate fixed-length stress test suppresses the model's EOS IDs in both arms until the 8,192-token cap. Its paired baseline is the EOS-suppressed decoder. These outputs can become repetitive or continue beyond a natural ending.
+
+The final-1K rate divides 1,000 by client time from receipt of token N-1000 to receipt of token N. A shorter-than-1,001 answer has no rate under that definition. Exactness requires all IDs, decoded text and finish reason to agree. A joint pass requires actual verification, exactness, above 300 final-1K client tok/s, and both client TTFT and per-answer p99 gap no higher than in the paired control. Results include every pair, including early stops and divergent answers.
