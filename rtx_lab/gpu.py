@@ -1,4 +1,5 @@
 """One serial GPU worker with the same Qwen prefill and decode settings as v0.11."""
+
 MODEL = "Qwen/Qwen3-0.6B"
 SUFFIX = MODEL + "-suffix"
 REV = "c1899de289a04d12100db370d81485cdf75e47ca"
@@ -10,26 +11,37 @@ class Decoder:
         from transformers import AutoTokenizer
         from qwen_compact import CompactQwen
         from experiments.v11.suffix_verify import SuffixVerifier
+
         self.tokenizer = AutoTokenizer.from_pretrained(MODEL, revision=REV)
-        self.engine = CompactQwen(capacity=1, context=10240, prefill_budget=10240, fused=True)
+        self.engine = CompactQwen(
+            capacity=1, context=10240, prefill_budget=10240, fused=True
+        )
         self.engine.single_upload = self.engine.fast_store = True
         self.engine.fuse_updates = self.engine.tail_projection = True
         with torch.inference_mode():
             self.verifier = SuffixVerifier(self.engine) if enable_suffix else None
-        self.generate(self.prepare([{"role":"user","content":"Write a greeting in one sentence."}], 8),
-                      8, False, lambda *_: None)
+        self.generate(
+            self.prepare(
+                [{"role": "user", "content": "Write a greeting in one sentence."}], 8
+            ),
+            8,
+            False,
+            lambda *_: None,
+        )
 
     def prepare(self, messages, limit):
-        ids = self.tokenizer.apply_chat_template(messages, tokenize=True, add_generation_prompt=True,
-                                                 enable_thinking=False)
+        ids = self.tokenizer.apply_chat_template(
+            messages, tokenize=True, add_generation_prompt=True, enable_thinking=False
+        )
         ids = list(getattr(ids, "input_ids", ids))
-        if not ids or len(ids)+limit > self.engine.context:
+        if not ids or len(ids) + limit > self.engine.context:
             raise ValueError("Input and output exceed the 10,240-token context")
         return ids
 
     def generate(self, prompt, limit, use_suffix, emit):
         from tokenizers.decoders import DecodeStream
         from rtx_benchmark import Request
+
         stream = DecodeStream(skip_special_tokens=True)
         tokens = []
         pieces = []
@@ -52,10 +64,12 @@ class Decoder:
                 piece = stream.step(self.tokenizer.backend_tokenizer, token) or ""
                 pieces.append(piece)
                 emit(token, piece)
-        full = self.tokenizer.decode(tokens, skip_special_tokens=True, clean_up_tokenization_spaces=False)
+        full = self.tokenizer.decode(
+            tokens, skip_special_tokens=True, clean_up_tokenization_spaces=False
+        )
         prefix = "".join(pieces)
         if not full.startswith(prefix):
             raise RuntimeError("Incremental detokenization disagrees with final text")
-        if len(full)>len(prefix):
-            emit(None, full[len(prefix):])
+        if len(full) > len(prefix):
+            emit(None, full[len(prefix) :])
         return reason, count

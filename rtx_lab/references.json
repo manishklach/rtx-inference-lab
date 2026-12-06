@@ -1,0 +1,34 @@
+{
+  "parser": {
+    "prompt_sha256": "73672b28a9af40491bd49dd41d94020142c51c668fef2103f042634e983aacf2",
+    "tokens": 8192,
+    "ids_sha256": "346f71815f79011ba3397af5c05789e0e26650d614620f303eeaf5f5df9b3c98",
+    "text_sha256": "5af2d381c6c948f826efe0b7e28f748485a02d9be4335a9dfc7f87b2b4388ac5",
+    "finish": "length",
+    "source": "https://github.com/manishklach/rtx-inference-lab/blob/7ee6612/experiments/v12/results/natural/control-A/parser-1.json"
+  },
+  "router": {
+    "prompt_sha256": "c688b0e5f14d6fa9378cd7be9d7139bf840d7e851acdc25f3813c7c7e81b01cb",
+    "tokens": 2161,
+    "ids_sha256": "51935f3d985c580fc4595b433dcca042bf5279c2024af28e498ab93d6ddfdfe9",
+    "text_sha256": "2c0711edf0970045ff2256931c5548b4cb67208e829004bde87d9c7138330f87",
+    "finish": "stop",
+    "source": "https://github.com/manishklach/rtx-inference-lab/blob/7ee6612/experiments/v12/results/natural/control-A/router-1.json"
+  },
+  "archive": {
+    "prompt_sha256": "6a28ef372829ac39882f520a0d71b8f0df3bd9ce47b7bcd5243aa075d2646231",
+    "tokens": 2058,
+    "ids_sha256": "7923b3d0083c8aa148ac25a58135aee9c62d8e30cae86c03c008b99a693103e3",
+    "text_sha256": "8587abcf7e2481e587d922f543215b09f09604d01739fe6b3ae198d05dda39cf",
+    "finish": "stop",
+    "source": "https://github.com/manishklach/rtx-inference-lab/blob/7ee6612/experiments/v12/results/natural/control-A/archive-1.json"
+  },
+  "optics": {
+    "prompt_sha256": "1f1e86c55e23ca955c8ba0dccd78399ab9bb2cb3dabe148fa87a38f467551b23",
+    "tokens": 2640,
+    "ids_sha256": "1f58c03e692ed6eae1bacc55a2368dd7c1b87215794955e034b898207ec572e3",
+    "text_sha256": "0ce8b5c070e919f72f3f12f9914cd404beb8ce099d0f01fbc38a0894621107db",
+    "finish": "stop",
+    "source": "https://github.com/manishklach/rtx-inference-lab/blob/7ee6612/experiments/v12/results/natural/control-A/optics-1.json"
+  }
+}

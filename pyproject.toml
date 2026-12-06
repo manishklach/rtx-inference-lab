@@ -25,4 +25,4 @@ include-package-data = false
 [tool.setuptools.package-data]
 "experiments.v11" = ["results/control-[CDEF]/code-1.json", "results/suffix-[ABCD]/code-1.json"]
 "experiments.long_answers" = ["prompts.json", "results/qwen/code-1.json"]
-"rtx_lab" = ["prompts.json"]
+"rtx_lab" = ["prompts.json", "references.json"]
