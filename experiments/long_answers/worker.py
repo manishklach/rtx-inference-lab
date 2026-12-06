@@ -15,15 +15,21 @@ def post(path, data):
     return urllib.request.urlopen(urllib.request.Request(BASE+path, json.dumps(data).encode(),
                                  {"Content-Type":"application/json"}), timeout=180)
 
-def setup_qwen(fused_decode=False):
+def setup_qwen(fused_decode=False, decode_splits=0, suffix_width=0):
     from transformers import AutoTokenizer
     from qwen_compact import CompactQwen
     from rtx_benchmark import Request
     tokenizer = AutoTokenizer.from_pretrained(MODEL, revision=REV, local_files_only=True)
     engine = CompactQwen(capacity=1, context=10240, prefill_budget=10240, fused=True,
-                         capture_fused_decode=fused_decode)
+                         capture_fused_decode=fused_decode, decode_splits=decode_splits)
     engine.decode_fusion = fused_decode
     engine.single_upload = engine.fast_store = engine.fuse_updates = engine.tail_projection = True
+    verifier = None
+    if suffix_width:
+        from suffix_verify import SuffixVerifier
+        import torch
+        with torch.inference_mode():
+            verifier = SuffixVerifier(engine, width=suffix_width)
     def run(msg, limit, send):
         prompt = tokenizer.apply_chat_template([{"role":"user","content":msg}], tokenize=True,
                      add_generation_prompt=True, enable_thinking=False)
@@ -32,15 +38,22 @@ def setup_qwen(fused_decode=False):
         engine.add_request(Request(0, list(prompt), limit))
         tokens = []
         stop = "length"
+        if verifier:
+            verifier.begin()
         while engine.has_unfinished():
-            for e in engine.step():
-                if e.token_id in engine.eos:
+            group = verifier.advance(tokens) if verifier else []
+            if not group:
+                group = [e.token_id for e in engine.step()]
+            for token in group:
+                if token in engine.eos:
                     stop = "eos"
                 else:
-                    tokens.append(e.token_id)
-                    send([e.token_id])
+                    tokens.append(token)
+                    send([token])
         return dict(text=tokenizer.decode(tokens, skip_special_tokens=True), finish=stop,
-                    input_tokens=len(prompt), output_tokens=len(tokens))
+                    input_tokens=len(prompt), output_tokens=len(tokens),
+                    **({"verification_steps":verifier.calls, "verified_output_tokens":verifier.accepted}
+                       if verifier else {}))
     return run
 
 def inkling(msg, limit, send):
@@ -73,7 +86,14 @@ def inkling(msg, limit, send):
     raise RuntimeError("No terminal completion")
 
 def main():
-    run = setup_qwen("--fused-decode" in sys.argv[2:]) if sys.argv[1]=="qwen" else inkling
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("model", choices=["qwen", "inkling"])
+    parser.add_argument("--fused-decode", action="store_true")
+    parser.add_argument("--decode-splits", type=int, default=0)
+    parser.add_argument("--suffix-width", type=int, default=0)
+    args = parser.parse_args()
+    run = setup_qwen(args.fused_decode, args.decode_splits, args.suffix_width) if args.model == "qwen" else inkling
     run("Write a greeting in one sentence.",8,lambda ids:None)
     emit({"ready":True})
     for line in sys.stdin:

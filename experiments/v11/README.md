@@ -9,6 +9,20 @@ Two v0.10.0 traces per model provide the starting measurements. Run trace_profil
 
 Rates are generated tok/s. The last 1K covers tokens 7193–8192 and includes the interval from token 7192 to 7193. Most of the Qwen slowdown was already present at the worker. Context-length-dependent KV attention is a hypothesis. The traces alone cannot apportion time among attention, other decoder kernels, and runtime overhead.
 
+## What changes inside a Qwen decode step
+
+The 350 W Secure Cloud RTX 3090 used driver 595.112.07, PyTorch 2.8.0+cu128, FlashAttention 2.8.3 and an EPYC 7C13 host. The model has 28 layers, eight KV heads per layer, 128 values per head and BF16 keys and values. At position 512 the historical KV payload for one decode step spans 56 MiB across the layers. At 8,192 it spans 896 MiB. These figures describe tensor sizes, not measured DRAM transactions.
+
+| Cache position | Baseline decoder | Fused decoder | Isolated one-layer KV attention |
+|---:|---:|---:|---:|
+| 512 | 2.875 ms | 2.834 ms | 30.2 µs |
+| 4,096 | 3.180 ms | 3.142 ms | 36.9 µs |
+| 8,192 | 3.959 ms | 3.918 ms | 61.6 µs |
+
+Multiplying the isolated attention-time increase by 28 gives 0.88 ms, about 81% of the observed 1.08 ms increase in full decoder time. This estimates the contribution from a separate microbenchmark. It is not an additive per-kernel trace. At 300 tok/s the entire client budget is 3.33 ms per output token. Update fusion saved only 0.04 ms per step at 8K.
+
+The fixed-split sweep tested 1 through 128 splits against automatic selection. Eight splits narrowly led on the random single-layer input, 65.0 µs versus 65.9 µs for automatic selection. The end-to-end trials below check whether that difference survived full-model execution. [GPU event samples](gpu-profile.jsonl) · [Split sweep](splits.jsonl)
+
 ## Qwen GPU experiment
 
 Stage the v0.11 worker and decoder as in the [single-stream setup](../long_answers/README.md). In the same Python environment run profile_gpu.py with qwen_compact on PYTHONPATH. It times one layer of cache attention and the whole captured decoder at three positions, with six alternating measurements and CUDA events. Synthetic KV contents make these kernel timings diagnostic only.
@@ -17,4 +31,21 @@ For client confirmation run client.py with the usual SSH arguments, --model qwen
 
 ## Inkling 2 Mini on the same RTX
 
+Two 8,192-token prose requests used the default backend sampler, followed by two with backend sampling disabled. All four matched the released answer IDs and text. On this GGUF and 3090 the default had a 4% late-decode throughput advantage. Client delivery tails moved in the opposite direction from worker tails, and each treatment ran as a separate block on one network path.
+
+| Greedy sampling | Final 1K client tok/s | End-to-end tok/s | Client TTFT | Client p99 gap | Worker p99 gap |
+|---|---:|---:|---:|---:|---:|
+| Backend sampling on | 102.5 | 102.7 | 810.8 ms | 71.2 ms | 11.7 ms |
+| Backend sampling off | 98.5 | 99.2 | 835.8 ms | 46.3 ms | 12.8 ms |
+
+Numbers are medians of two per-answer measurements in each mode. The small sample and fixed treatment order limit conclusions about network latency.
+
 The release already ran the full GGUF on a 3090. For a first controlled experiment, restart the same server with INKLING_BACKEND_SAMPLING=0 and compare with the default value 1. Run client.py --model inkling --prompt prose with separate --output directories for each treatment. Keep greedy decoding, the pinned GGUF, eight-thousand-token cap and the SSH path fixed. Compare generated IDs, TTFT, delivery gaps and the final 1K rate. An H200 run would be a separate hardware comparison.
+
+## Verifying repeated continuations
+
+The optional --suffix-width 4 experiment activates after 6,800 generated tokens. It indexes five-token suffixes within the current response and proposes up to three subsequent IDs from their most recent earlier occurrence. A CUDA graph runs the target Qwen model across the current token and the three proposed inputs with causal cache attention. The worker emits only the matching prefix and the target model's next prediction. After disagreement it resumes at the first unconsumed KV position, overwriting rejected slots. Prefix lookup is reset on every request. The released answer is read only by the offline scorer.
+
+This amortizes weight and history reads over several output positions. Batched BF16 verification can round differently from the one-token reference graph, so equality is checked on all 8,192 IDs and decoded text after each run. The historical code answer is repetitive and ends mid-string at the cap. Preserving it measures decoder correctness for this workload, not an improvement in code quality.
+
+To reproduce, stage suffix_verify.py alongside worker.py on the pod. Run client.py with --suffix-width 4 --model qwen --prompt code and a fresh --output directory. Keep the control at its default decode settings.

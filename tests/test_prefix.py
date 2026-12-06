@@ -22,7 +22,7 @@ def reference(q, k, v, cq, ck, mq, mk, causal):
         outputs.append(scaled_dot_product_attention(query,keys,values,attn_mask=mask).transpose(0,1))
     return torch.cat(outputs)
 flash.flash_attn_varlen_func = reference
-def cached(q, keys, values, k, v, cache_seqlens, cache_batch_idx):
+def cached(q, keys, values, k, v, cache_seqlens, cache_batch_idx, num_splits=0):
     keys[cache_batch_idx,cache_seqlens] = k[:,0]
     values[cache_batch_idx,cache_seqlens] = v[:,0]
     out = []
@@ -62,6 +62,7 @@ class PrefixTests(unittest.TestCase):
             num_hidden_layers=2,num_attention_heads=2,num_key_value_heads=2,head_dim=8)
         lm = Qwen3ForCausalLM(cfg).eval()
         e = CompactQwen.__new__(CompactQwen)
+        e.decode_splits = 0
         e.core,e.head,e.d = lm.model,lm.lm_head,8
         e.widths = [16,16,16]
         e.qkv = [torch.cat([a.weight for a in (b.self_attn.q_proj,b.self_attn.k_proj,

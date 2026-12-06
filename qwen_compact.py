@@ -25,10 +25,11 @@ class CompactQwen:
 
     @torch.inference_mode()
     def __init__(
-        self, capacity=64, context=1280, prefill_budget=2048, fused=False, bucket_step=0, capture_fused_decode=False, fine_buckets=False
+        self, capacity=64, context=1280, prefill_budget=2048, fused=False, bucket_step=0, capture_fused_decode=False, fine_buckets=False, decode_splits=0
     ):
         if min(capacity, context, prefill_budget) < 1:
             raise ValueError("Capacity, context and prefill budget must be positive")
+        self.decode_splits = decode_splits
         self.indexed_prefill = False
         self.prefix_cache = None
         self.single_upload = False
@@ -106,7 +107,7 @@ class CompactQwen:
             graphs[size] = graph, inputs, output
         return graphs
 
-    def _forward(self, ids, slots, positions, cu=None, maxlen=0, decode_count=0, history=None):
+    def _forward(self, ids, slots, positions, cu=None, maxlen=0, decode_count=0, history=None, verify_sequence=False):
         hidden = self.core.embed_tokens(ids)
         cos, sin = self.core.rotary_emb(hidden, positions.long()[None])
         cos, sin = cos[0, :, None], sin[0, :, None]
@@ -137,7 +138,12 @@ class CompactQwen:
                 q, k, v = [part.reshape(ids.numel(), -1, self.d) for part in parts]
                 q, k = rotate(att.q_norm(q)), rotate(att.k_norm(k))
             keys, values = self.cache[i].unbind()
-            if cu is None:
+            if verify_sequence:
+                out = flash_attn_with_kvcache(
+                    q[None], keys, values, k=k[None], v=v[None],
+                    cache_seqlens=positions[:1], cache_batch_idx=slots[:1], causal=True,
+                )[0]
+            elif cu is None:
                 out = flash_attn_with_kvcache(
                     q[:, None],
                     keys,
@@ -146,6 +152,7 @@ class CompactQwen:
                     v=v[:, None],
                     cache_seqlens=positions,
                     cache_batch_idx=slots,
+                    num_splits=self.decode_splits,
                 )
             else:
                 end = ids.numel() - decode_count
