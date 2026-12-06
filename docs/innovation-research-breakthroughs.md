@@ -1,6 +1,6 @@
 # Innovation and research breakthroughs
 
-The lab follows one question through five releases: what changes when success is measured at the remote client, all the way from prompt upload to receipt of the last token? Its contribution is the sequence of controlled experiments, decoder implementations, numerical checks and published client traces on a consumer RTX 3090. KV caching, continuous batching and CUDA graphs are established techniques. The evidence here supports claims about this implementation and these workloads.
+The lab follows one question across releases: what changes when success is measured at the remote client, all the way from prompt upload to receipt of the last token? Its contribution is the sequence of controlled experiments, decoder implementations, numerical checks and published client traces on a consumer RTX 3090. KV caching, continuous batching and CUDA graphs are established techniques. The evidence here supports claims about this implementation and these workloads.
 
 | Experiment | What we learned | Evidence |
 |---|---|---|
@@ -9,6 +9,20 @@ The lab follows one question through five releases: what changes when success is
 | Stream while admitting new prompts | At 3,102 tok/s, mixed admission cut median TTFT from 814 to 689 ms and p99 inter-token gap from 156 to 88 ms against same-session FIFO. Long prompts paid for that improvement: p99 TTFT rose from 1,301 to 1,369 ms. Single-upload timing alone could not explain the whole gain. | [v0.3 comparisons and traces](../experiments/v03/README.md) |
 | Change who waits under burst load | A bounded initial prefill produced 3,064 tok/s and a 31 ms p99 gap. Its p99 TTFT beat FIFO in all six matched bursts. Median TTFT rose to 1,237 ms as first tokens arrived together. Four of six bursts met all three targets at once. | [v0.4 confirmation and worker profiles](../experiments/v04/README.md) |
 | Separate reusable KV capacity from reusable prompt computation | A shared-prefix CPU test measured 99 cache hits and 38,016 prompt tokens skipped, with all 300 tested output IDs preserved on a small Qwen3 reference. The 3090 comparison now measures whether these saved projections offset KV copies and temporary memory. | [v0.5 cache experiment](../experiments/prefix/README.md) |
+
+## Four engines with the same prefix
+
+What does a cache hit buy a user? On the shared-prefix burst, caching improved throughput and shortened median and p99 TTFT for all four engines under both starting conditions. Streaming gaps moved in different directions. Each comparison below pairs the same inputs, scheduler and prefix state with cache off and on. Each bar summarizes eight 100-request bursts.
+
+![Cold cache throughput and client latency by engine](four-engine-cold.png)
+
+**Reuse during simultaneous arrivals.** Starting empty, the two lab policies and vLLM each recorded a median 99% request hit rate and reused 73.90% of input tokens. SGLang recorded 92% and reused 68.67%. Shortest-first delivered 3,533 tok/s at a 92 ms p99 gap. Large initial prefill delivered 3,436 tok/s at an 80 ms gap. The counters establish how much reuse occurred. They do not identify the scheduler decision responsible for each miss.
+
+![Primed cache throughput and client latency by engine](four-engine-warm.png)
+
+**Equal reuse still produced different waits.** With the prefix primed, all four engines reused 74.65% of input tokens. Large initial prefill gained 698 tok/s and cut p99 TTFT by 519 ms, while its p99 inter-token gap grew by 38 ms. vLLM gained 624 tok/s and shortened its p99 gap by 6 ms. SGLang gained 277 tok/s and shortened its p99 gap by 72 ms. These outcomes distinguish time spent waiting for the first token from pauses once streaming starts.
+
+**Memory and scope.** Shortest-first added 65 MiB of median sampled peak device memory cold and 68 MiB primed. vLLM stayed at 22,863 MiB in all four conditions. NVML sampled whole-device usage every 10 ms, including reserved memory. Shorter peaks may fall between samples. The original cache-off random burst ran on a separate 370 W 3090 and used different prompt IDs. Cache-effect estimates use the matched off controls on the 310 W shared-prefix pod. Greedy EOS can change output length, and the shared client counts actual generated IDs. [Raw measurements and runtime environments](../experiments/comparison/results/rtx3090-shared/) · [Random-burst control](../experiments/comparison/README.md)
 
 ## What determines the value of a larger prefix cache?
 

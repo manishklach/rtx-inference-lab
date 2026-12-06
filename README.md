@@ -11,7 +11,19 @@ How fast can one 24 GB RTX 3090 serve 100 simultaneous Qwen3-0.6B requests, and 
 
 The scheduling experiments use a 50,530-input-token burst. The cache experiment uses 51,443 input tokens with a common prefix. Compare policies against the control in their own experiment. In eight matched cache-off bursts per engine, shortest-first reached 3,279 output tok/s, large initial prefill 3,254, vLLM 2,883 and SGLang 2,358. vLLM had the shortest p99 inter-token gap at 79 ms. [Four-way measurements and traces](experiments/comparison/README.md)
 
-The [four-engine shared-prefix comparison](experiments/comparison/results/rtx3090-shared/README.md) includes 128 matched bursts. With the prefix primed and caching enabled, large initial prefill delivered 3,556 tok/s and vLLM had the shortest p99 inter-token gap at 54 ms.
+## v0.6.0 · Four engines serving the same shared prefix
+
+A burst of 100 requests shared its first 384 input tokens. We ran both lab policies, vLLM 0.11.0 and SGLang 0.5.6 on one 310 W RTX 3090. Each bar is the median of eight bursts. Time to first token (TTFT) includes the wait from simultaneous arrival. The inter-token gap measures the wait between successive token receipts within a request.
+
+**Cold prefix.** The engine was warm and the prefix cache started empty. Shortest-first gained 705 output tok/s with caching and cut p99 TTFT from 1,417 to 845 ms. Large initial prefill shortened the p99 gap from 107 to 80 ms. vLLM served first tokens sooner with caching, but its p99 gap grew from 65 to 82 ms.
+
+![Cold prefix, cache off and on for all four engines across throughput, median and p99 TTFT, and p99 inter-token gap](docs/four-engine-cold.png)
+
+**Primed prefix.** One separate request introduced the prefix before timing. With caching enabled, all four engines hit on every request and reused 74.65% of input tokens. Large initial prefill led throughput at 3,556 tok/s and median TTFT at 656 ms. vLLM had the shortest p99 gap at 54 ms. SGLang had the shortest p99 TTFT at 839 ms.
+
+![Primed prefix, cache off and on for all four engines across throughput and client latency](docs/four-engine-warm.png)
+
+[All 16 conditions, peak VRAM and 128 traces](experiments/comparison/results/rtx3090-shared/README.md) · [Research findings](docs/innovation-research-breakthroughs.md#four-engines-with-the-same-prefix) · [Regenerate both figures](docs/plot_four_engines.py)
 
 ## Reading the prefix-cache traces
 
