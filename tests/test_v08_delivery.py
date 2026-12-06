@@ -21,6 +21,20 @@ class DeliveryTest(unittest.TestCase):
             self.assertEqual(frame[0] == 127, shared == alternate)
             self.assertEqual(unpack_rows(frame), rows)
 
+    def test_two_bursts_share_all_striped_readers(self):
+        stripes = 3
+        bursts = [[b"E" + bytes([i]) for i in range(n)] for n in (7, 11)]
+        streams = [io.BytesIO() for _ in range(2 * stripes)]
+        for events in bursts:
+            for lane, stream in enumerate(streams):
+                for frame in events[lane % stripes::stripes] + [b"T"]:
+                    send(stream, frame)
+        for stream in streams:
+            stream.seek(0)
+        for events in bursts:
+            self.assertEqual(list(first_frames(streams, read, stripes)), events + [b"T"])
+        self.assertTrue(all(stream.read() == b"" for stream in streams))
+
     def test_ordered_release(self):
         events = [b"E" + bytes([i]) for i in range(17)]
         for stripes, copies in ((1, 3), (4, 1), (6, 2)):
