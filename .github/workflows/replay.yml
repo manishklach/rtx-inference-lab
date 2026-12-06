@@ -1,0 +1,34 @@
+name: CPU replay and serving contract
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  wheel:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip wheel --no-deps . -w dist
+      - name: Install wheel and replay outside checkout
+        run: |
+          python -m pip install dist/*.whl
+          cd "$RUNNER_TEMP"
+          rtx-lab replay > result.json
+          python -c "import json; r=json.load(open('result.json')); assert (r['exact_pairs'],r['joint_passes'])==(4,1); assert round(r['candidate']['last_1000_tps'],1)==646.4"
+      - run: python -m pip install ".[test]"
+      - run: python -m unittest discover -s tests -p test_packaged_lab.py -v
+  cpu-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install ".[serve,test]"
+      - run: python -m unittest discover -s tests -v
