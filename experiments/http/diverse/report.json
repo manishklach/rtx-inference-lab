@@ -1,0 +1,28 @@
+{
+  "pairs": 32,
+  "exact_pairs": 32,
+  "workload": "diverse",
+  "hourly_rate": 0.22,
+  "elapsed_seconds": 838.7459996999969,
+  "campaign_compute_usd": 0.05125669998166648,
+  "http": {
+    "control": {
+      "qualified": 0,
+      "requests": 32,
+      "exact": 32,
+      "qualified_per_timed_compute_dollar": 0.0,
+      "ttft_ms": 697.8622000024188,
+      "gap_p99_ms": 32.12473249717553,
+      "end_to_end_tps": 288.3007608784843
+    },
+    "candidate": {
+      "qualified": 4,
+      "requests": 32,
+      "exact": 32,
+      "qualified_per_timed_compute_dollar": 162.2156852750206,
+      "ttft_ms": 659.7951499934425,
+      "gap_p99_ms": 44.18644850178564,
+      "end_to_end_tps": 298.54953173913367
+    }
+  }
+}

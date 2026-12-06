@@ -13,13 +13,13 @@ The JSON includes median final-1K rates, time to first token (TTFT), p99 inter-t
 
 ## Reproduce on a GPU
 
-On a Linux x86-64 RTX 3090 worker with the Runpod image `runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404`, clone this repo and run:
+On a Linux x86-64 RTX 3090 worker with the Runpod image `runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404`, run the following command from the checkout.
 
 ~~~sh
 bash scripts/reproduce-3090.sh --output runs/v011
 ~~~
 
-The script installs the ABI-matched FlashAttention wheel and package, starts a loopback server, runs four paired requests per policy, saves traces and shuts down its server. Initial setup needs internet access for packages and the pinned Qwen3-0.6B checkpoint. On a prepared machine use `rtx-lab reproduce-gpu --output runs/fresh`. Use a new output directory each time. Local HTTP, remote HTTP and the archived SSH client have different delivery paths.
+The script applies the [measured Linux package versions](../constraints/rtx3090-http.txt), installs the ABI-matched FlashAttention wheel and package, starts a loopback server, runs four paired requests per policy, saves traces and shuts down its server. Initial setup needs internet access for packages and the pinned Qwen3-0.6B checkpoint. On a prepared machine use `rtx-lab reproduce-gpu --output runs/fresh`. Use a new output directory each time. Local HTTP, remote HTTP and the archived SSH client have different delivery paths.
 
 ## Serve chat completions
 
@@ -42,18 +42,18 @@ The optional `--enable-suffix` flag exposes a second model ID, `Qwen/Qwen3-0.6B-
 
 ## Measure the remote HTTP path
 
-Start the server with suffix enabled. Install the CPU package on the client and run against the forwarded address:
+Start the server with suffix enabled. Install the CPU package on the client and run against the forwarded address.
 
 ~~~sh
 rtx-lab benchmark --url http://127.0.0.1:8000 --workload v011 --output runs/remote-v011
 rtx-lab benchmark --url http://127.0.0.1:8000 --workload diverse --pairs 32 --hourly-rate 0.22 --output runs/remote-diverse
 ~~~
 
-The diverse campaign rotates four authored application prompts: a parser, a railway planner, an archive story and an optics essay. Each gets eight pairs in a 32-pair campaign, with treatment order reversed on alternate appearances. Correctness checks hashes of every output ID and UTF-8 text plus the finish reason against the independent v0.12 natural scalar traces. The four reference fingerprints link to their source files. Run `rtx-lab analyze --results runs/remote-diverse` to re-score the saved HTTP traces offline. The benchmark client requests token IDs and saves each response's IDs, text, relative arrival times, finish reason, usage and worker window as gzipped JSON. A role-only opening chunk is excluded from TTFT. Ordinary API clients receive standard text deltas.
+The diverse campaign rotates four authored tasks covering a parser, a railway planner, an archive story and an optics essay. Each gets eight pairs in a 32-pair campaign, with treatment order reversed on alternate appearances. Correctness checks hashes of every output ID and UTF-8 text plus the finish reason against the independent v0.12 natural scalar traces. The four reference fingerprints link to their source files. Run `rtx-lab analyze --results runs/remote-diverse` to re-score the saved HTTP traces offline. The benchmark client requests token IDs and saves each response's IDs, text, relative arrival times, finish reason, usage and worker window as gzipped JSON. A role-only opening chunk is excluded from TTFT. Ordinary API clients receive standard text deltas.
 
 A request qualifies if its output is exact, client TTFT is at most 635 ms and client p99 gap is below 54 ms. Qualified requests per timed compute dollar uses each arm's summed HTTP durations at the supplied hourly rate. The report also records campaign wall time. Model download, setup, idle lease time, storage and client costs are outside this estimate.
 
-Record board power on the GPU host during the runs:
+Record board power on the GPU host during the runs.
 
 ~~~sh
 TZ=UTC nvidia-smi --query-gpu=timestamp,power.draw --format=csv,noheader,nounits --loop-ms=200 > power.csv
@@ -64,7 +64,7 @@ Copy the readings to the client and run `rtx-lab energy --power power.csv --resu
 
 The independent implementation check uses 32 public SWE-bench Lite test-set problem statements. It selects entries from Matplotlib, SymPy and scikit-learn with at most 4,000 characters, sorts by the SHA-256 of the instance ID and takes the first 32. Each request asks for a diagnosis and a regression test, up to 256 generated tokens. Only the issue description enters the prompt. There is no repository checkout, generated patch execution or SWE-bench resolution score. [Dataset card](https://huggingface.co/datasets/princeton-nlp/SWE-bench_Lite)
 
-From the CPU client, prepare the pinned inputs and collect scalar HTTP traces:
+From the CPU client, prepare the pinned inputs and collect scalar HTTP traces.
 
 ~~~sh
 python -m pip install '.[issues]'
@@ -72,7 +72,7 @@ python -m rtx_lab.issues prepare --output prompts.json
 python -m rtx_lab.issues bench --prompts prompts.json --url http://127.0.0.1:8000 --hourly-rate 0.22 --output runs/issues
 ~~~
 
-The reference command runs on the GPU in the serving environment. Give it the same prompts.json and return reference.gz to the CPU client for analysis:
+The reference command runs on the GPU in the serving environment. Give it the same prompts.json and return reference.gz to the CPU client for analysis.
 
 ~~~sh
 python -m rtx_lab.issues reference --prompts prompts.json --output reference.gz

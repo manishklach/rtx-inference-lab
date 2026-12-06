@@ -1,0 +1,72 @@
+{
+  "summary": {
+    "candidate": {
+      "board_kwh": 0.008711131420108676,
+      "mean_watts": 305.0727580852079,
+      "joules_per_generated_token": 0.9570334812131113
+    },
+    "control": {
+      "board_kwh": 0.009871005789944634,
+      "mean_watts": 302.06746185147375,
+      "joules_per_generated_token": 1.0844610853210659
+    }
+  },
+  "trials": [
+    {
+      "trial": "001-code-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 7838.3460583865635,
+      "tokens": 8192,
+      "seconds": 25.779454469680786
+    },
+    {
+      "trial": "001-code-control.json.gz",
+      "arm": "control",
+      "joules": 8670.100037004948,
+      "tokens": 8192,
+      "seconds": 29.51856780052185
+    },
+    {
+      "trial": "002-code-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 7898.638810660839,
+      "tokens": 8192,
+      "seconds": 25.726434469223022
+    },
+    {
+      "trial": "002-code-control.json.gz",
+      "arm": "control",
+      "joules": 8904.907763516903,
+      "tokens": 8192,
+      "seconds": 29.124105215072632
+    },
+    {
+      "trial": "003-code-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 7832.824480627774,
+      "tokens": 8192,
+      "seconds": 25.741525173187256
+    },
+    {
+      "trial": "003-code-control.json.gz",
+      "arm": "control",
+      "joules": 8986.1701422105,
+      "tokens": 8192,
+      "seconds": 29.44196391105652
+    },
+    {
+      "trial": "004-code-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 7790.263762716055,
+      "tokens": 8192,
+      "seconds": 25.547975778579712
+    },
+    {
+      "trial": "004-code-control.json.gz",
+      "arm": "control",
+      "joules": 8974.44290106833,
+      "tokens": 8192,
+      "seconds": 29.556702613830566
+    }
+  ]
+}

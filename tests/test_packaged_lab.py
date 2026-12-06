@@ -49,6 +49,44 @@ class PackagedLabTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             energy(samples, 9.0, 11.0)
 
+    def test_public_issue_disagreement_is_preserved(self):
+        import gzip
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from rtx_lab.issues import analyze
+
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            trace = {
+                "ids": [1, 3],
+                "text": "ac",
+                "finish": "length",
+                "prompt_sha256": "digest",
+                "times": [0.1, 0.12],
+                "elapsed": 0.13,
+            }
+            ref = {"case": dict(trace, ids=[1, 2], text="ab")}
+            for name, obj in [
+                ("reference.gz", ref),
+                ("001-case-control.json.gz", trace),
+            ]:
+                with gzip.open(folder / name, "wt") as f:
+                    json.dump(obj, f)
+            (folder / "campaign.json").write_text(
+                json.dumps(
+                    {"instances": ["case"], "elapsed_seconds": 1, "hourly_rate": 1}
+                )
+            )
+            analyze(folder, folder / "reference.gz")
+            report = json.loads((folder / "report.json").read_text())
+            self.assertEqual((report["exact"], report["qualified"]), (0, 0))
+            self.assertEqual(
+                json.loads((folder / "requests.json").read_text())[0][
+                    "first_different_id"
+                ],
+                2,
+            )
+
     def test_archived_pairs(self):
         result = replay()
         self.assertEqual(
