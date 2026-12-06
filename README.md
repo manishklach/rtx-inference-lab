@@ -13,11 +13,17 @@ How fast can one 24 GB RTX 3090 serve 100 simultaneous Qwen3-0.6B requests, and 
 
 The scheduling experiments use a 50,530-input-token burst. The cache experiment uses 51,443 input tokens with a common prefix. Compare policies against the control in their own experiment. In eight matched cache-off bursts per engine, shortest-first reached 3,279 output tok/s, large initial prefill 3,254, vLLM 2,883 and SGLang 2,358. vLLM had the shortest p99 inter-token gap at 79 ms. [Four-way measurements and traces](experiments/comparison/README.md)
 
-## v0.9.0 experiment · Reusing remote connections
+## v0.9.0 · Warm connections and late uploads
 
 On one RTX 3090, six remote connection sets carried three primed bursts each. Reuse delivered **3,676 tok/s** and a **40 ms p99 inter-token gap** across bursts, with **644 ms median TTFT** and **683 ms p99 TTFT**. These are medians of per-burst measurements. **Two of twelve** reused bursts and **zero of six** fresh bursts met all four targets simultaneously. [Per-burst graph, profiles of the two v0.8 misses, and reproduction steps](experiments/v09/README.md)
 
+![Throughput, median and p99 TTFT, and p99 token gap for each fresh connection set and its two reused bursts](experiments/v09/warm-connections.png)
+
 Sending each prompt group on two upload lanes brought all 100 prompts into a 21 ms worker window in every warm burst. All twelve exceeded 3,500 tok/s. Five also met the gap and both TTFT targets, matching the control's five joint passes. [Late-upload experiment, graphs and timing boundaries](experiments/upload/README.md)
+
+In the separate paired upload study, redundant copies cost twice the prompt bytes and cut the worst worker arrival spread from **1,338 to 20.6 ms**. Seven redundant bursts met both first-token limits and eight met the streaming gap limit. Only five did both. The worker window starts at receipt of the first group; measured from remote submission, eleven redundant bursts exceeded 100 ms and one was unresolved.
+
+![Twelve warm bursts per upload method, showing arrival spread, output throughput, p99 gap and p99 TTFT](experiments/upload/upload-delivery.png)
 
 ## v0.8.0 · Where does the stream pause?
 

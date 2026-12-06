@@ -79,3 +79,21 @@ The paired candidate uploaded four self-contained shared-prefix groups and sent 
 ![Individual remote and on-pod bursts against both targets; B1 through B4 identify the remote striped trials](v08-bursts.png)
 
 B1 delivered 3,699 tok/s but paused for 90.31 ms at p99. B2 streamed within 38.05 ms but delivered only 3,393 tok/s. B3 and B4 passed both thresholds at 3,656 and 3,654 tok/s with gaps of 24.38 and 53.45 ms. None of the four preserved the historical 635 ms median and p99 TTFT. Moving the SSH receiver onto the pod brought the client and worker p99 gaps to approximately 13 ms in all six runs. This placement also changes the client host and OS and leaves onward delivery to the end user unmeasured. [Trace data and methodology](../experiments/v08/README.md)
+
+## v0.9.0 · Which delays survive warm connections?
+
+One v0.8 throughput miss began with the fourth group of 25 prompts arriving 325 ms behind the first. Only 75 requests received a token in the first worker frame. In the separate streaming-gap miss, all uploads arrived within 19 ms, yet two output frames accounted for the client's longest gaps. Those observations motivated two experiments on the same primed 100-request Qwen3-0.6B workload.
+
+**Reuse the connections.** Each of six sessions opened four SSH upload lanes and twelve TLS return connections, then carried three bursts. The median burst throughput rose from 3,588 tok/s on fresh connections to 3,676 on reuse, and the client p99 gap fell from 50.4 to 39.8 ms. Median TTFT improved from 665 to 644 ms while p99 TTFT rose from 668 to 683 ms. Two of twelve reused bursts met every target, compared with zero of six fresh bursts. Sessions also retained worker and client process history. [Warm-connection protocol and traces](../experiments/v09/README.md)
+
+![Six sessions, each tracked from fresh connections through two reused bursts](../experiments/v09/warm-connections.png)
+
+**Send a second copy of each upload group.** In a separate six-block crossover, the worker accepted the earliest copy and deduplicated subsequent copies by burst and group. This raised framed prompt traffic from 33,428 to 66,896 bytes. Every redundant burst placed all 100 requests in the first worker output frame. The worst arrival spread dropped from 1,338 to 20.6 ms. Each condition nevertheless had five joint passes across twelve warm bursts.
+
+![Matched single-copy and redundant uploads across the worker and client targets](../experiments/upload/upload-delivery.png)
+
+The seven redundant misses split into **three that missed only TTFT, two that missed only the p99 gap, and two that missed both**. All twelve cleared 3,500 tok/s. One burst had a 1.9 ms arrival spread and 609 ms TTFT but a 65.8 ms p99 gap. Another streamed with a 28.9 ms gap but waited 692 ms for the first token. Once all prompts arrive, prefill and delivery of the first output still count toward TTFT, and later output frames can still reach the client unevenly. [Per-burst scoring and traces](../experiments/upload/README.md)
+
+The 100 ms scheduler window begins at the first worker arrival. Estimated from client submission, the last upload exceeded 100 ms in eleven redundant bursts. In the twelfth, the clock bounds spanned 84–217 ms.
+
+![Clock bounds for submission to last prompt arrival in each warm burst](../experiments/upload/one-way-arrival.png)
