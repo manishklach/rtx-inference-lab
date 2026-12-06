@@ -1,0 +1,28 @@
+[
+  {
+    "pair": 1,
+    "prompt": "code",
+    "arm": "control",
+    "exact": true,
+    "qualified": true,
+    "elapsed": 29.54242541687563,
+    "tokens": 8192,
+    "last_1000_tps": 238.40955344007747,
+    "ttft_ms": 30.56535986252129,
+    "gap_p99_ms": 4.289121855981648,
+    "end_to_end_tps": 277.30358382506193
+  },
+  {
+    "pair": 1,
+    "prompt": "code",
+    "arm": "candidate",
+    "exact": true,
+    "qualified": true,
+    "elapsed": 25.90954918600619,
+    "tokens": 8192,
+    "last_1000_tps": 634.2387131402838,
+    "ttft_ms": 18.80988385528326,
+    "gap_p99_ms": 5.578671954572201,
+    "end_to_end_tps": 316.1829643593712
+  }
+]

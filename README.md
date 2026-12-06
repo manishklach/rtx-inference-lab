@@ -1,5 +1,12 @@
 # RTX inference lab
 
+## Run the lab
+
+Install from this checkout with `python -m pip install .`, then run `rtx-lab replay` on CPU. It recomputes the v0.11 result from the token traces bundled in the wheel, including all four output checks and latency gates. On a prepared RTX 3090, `rtx-lab reproduce-gpu --output runs/v011` starts a local HTTP server, measures fresh paired requests and saves the same metrics. [GPU setup, OpenAI-compatible chat serving and remote benchmarking](docs/replay-and-serve.md)
+
+Fresh remote HTTP trials on a 3090 reached **638.3 final-1K tok/s** on the v0.11 answer with all four pairs exact. Across 32 more application-prompt pairs, all 64 responses matched the corresponding release outputs. On 32 distinct public software issues, the scalar server matched an independent BF16 Transformers decoder on **4/32** complete answers. [Remote measurements, correctness disagreements, energy and cost](experiments/http/README.md)
+
+
 [Deploy on RTX 3090 or AMD MI300X: setup, smoke test, benchmarks and teardown](docs/deploy.md)
 
 How fast can one 24 GB RTX 3090 serve 100 simultaneous Qwen3-0.6B requests, and what does that speed feel like to someone waiting for tokens? This lab follows the path from a dense PyTorch decoder at **106 output tok/s** to a streaming engine above **3,000 output tok/s**. The client records when each token arrives, so a run can improve aggregate throughput while making individual streams less smooth.

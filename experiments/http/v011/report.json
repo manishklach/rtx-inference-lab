@@ -1,0 +1,101 @@
+{
+  "pairs": 4,
+  "exact_pairs": 4,
+  "joint_passes": 2,
+  "control": {
+    "last_1000_tps": 242.05384811829762,
+    "ttft_ms": 670.1394000047003,
+    "gap_p99_ms": 169.78724999935508
+  },
+  "candidate": {
+    "last_1000_tps": 638.3203764316833,
+    "ttft_ms": 717.703000002075,
+    "gap_p99_ms": 23.842725003488873
+  },
+  "trials": [
+    {
+      "exact": true,
+      "control": {
+        "last_1000_tps": 245.01030991084988,
+        "ttft_ms": 1686.677799996687,
+        "gap_p99_ms": 129.1762600070804,
+        "end_to_end_tps": 267.5144427510942
+      },
+      "candidate": {
+        "last_1000_tps": 692.884684030895,
+        "ttft_ms": 732.9492999997456,
+        "gap_p99_ms": 5.825639994873303,
+        "end_to_end_tps": 313.4179476346962
+      }
+    },
+    {
+      "exact": true,
+      "control": {
+        "last_1000_tps": 234.69960422116228,
+        "ttft_ms": 641.0406000068178,
+        "gap_p99_ms": 217.964660000871,
+        "end_to_end_tps": 277.2191845799463
+      },
+      "candidate": {
+        "last_1000_tps": 587.0703738285838,
+        "ttft_ms": 751.9094000017503,
+        "gap_p99_ms": 36.82456000678945,
+        "end_to_end_tps": 310.7285860485593
+      }
+    },
+    {
+      "exact": true,
+      "control": {
+        "last_1000_tps": 250.2144650733857,
+        "ttft_ms": 631.4028999913717,
+        "gap_p99_ms": 171.74456999782853,
+        "end_to_end_tps": 274.63834041288044
+      },
+      "candidate": {
+        "last_1000_tps": 689.5703790347827,
+        "ttft_ms": 702.4567000044044,
+        "gap_p99_ms": 10.8608900001883,
+        "end_to_end_tps": 310.62615798718303
+      }
+    },
+    {
+      "exact": true,
+      "control": {
+        "last_1000_tps": 239.09738632574536,
+        "ttft_ms": 699.2382000025827,
+        "gap_p99_ms": 167.82993000088166,
+        "end_to_end_tps": 272.3725932059998
+      },
+      "candidate": {
+        "last_1000_tps": 552.7116697797202,
+        "ttft_ms": 662.3865999863483,
+        "gap_p99_ms": 58.71286999463383,
+        "end_to_end_tps": 313.0214448845613
+      }
+    }
+  ],
+  "workload": "v011",
+  "hourly_rate": 0.22,
+  "elapsed_seconds": 225.50338680000277,
+  "campaign_compute_usd": 0.013780762526666837,
+  "http": {
+    "control": {
+      "qualified": 0,
+      "requests": 4,
+      "exact": 4,
+      "qualified_per_timed_compute_dollar": 0.0,
+      "ttft_ms": 670.1394000047003,
+      "gap_p99_ms": 169.78724999935508,
+      "end_to_end_tps": 273.5054668094401
+    },
+    "candidate": {
+      "qualified": 0,
+      "requests": 4,
+      "exact": 4,
+      "qualified_per_timed_compute_dollar": 0.0,
+      "ttft_ms": 717.703000002075,
+      "gap_p99_ms": 23.842725003488873,
+      "end_to_end_tps": 311.8750154665603
+    }
+  }
+}

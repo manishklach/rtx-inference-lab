@@ -1,0 +1,235 @@
+{
+  "summary": {
+    "control": {
+      "board_kwh": 0.001360116495975099,
+      "mean_watts": 208.6253022382006,
+      "joules_per_generated_token": 0.6439267997777954
+    }
+  },
+  "trials": [
+    {
+      "trial": "001-matplotlib__matplotlib-25433-control.json.gz",
+      "arm": "control",
+      "joules": 106.15870033198964,
+      "tokens": 256,
+      "seconds": 0.8166499137878418
+    },
+    {
+      "trial": "002-sympy__sympy-21627-control.json.gz",
+      "arm": "control",
+      "joules": 167.76921097469642,
+      "tokens": 256,
+      "seconds": 0.7545137405395508
+    },
+    {
+      "trial": "003-sympy__sympy-12236-control.json.gz",
+      "arm": "control",
+      "joules": 158.7436479319456,
+      "tokens": 256,
+      "seconds": 0.8910868167877197
+    },
+    {
+      "trial": "004-sympy__sympy-14774-control.json.gz",
+      "arm": "control",
+      "joules": 117.33260807252461,
+      "tokens": 208,
+      "seconds": 0.6351983547210693
+    },
+    {
+      "trial": "005-sympy__sympy-12454-control.json.gz",
+      "arm": "control",
+      "joules": 167.12706657681258,
+      "tokens": 256,
+      "seconds": 0.8018388748168945
+    },
+    {
+      "trial": "006-sympy__sympy-13031-control.json.gz",
+      "arm": "control",
+      "joules": 158.44166664958,
+      "tokens": 256,
+      "seconds": 0.7960972785949707
+    },
+    {
+      "trial": "007-sympy__sympy-14308-control.json.gz",
+      "arm": "control",
+      "joules": 125.43662935981317,
+      "tokens": 197,
+      "seconds": 0.5868606567382812
+    },
+    {
+      "trial": "008-sympy__sympy-22005-control.json.gz",
+      "arm": "control",
+      "joules": 119.04666537217662,
+      "tokens": 181,
+      "seconds": 0.5702643394470215
+    },
+    {
+      "trial": "009-sympy__sympy-22840-control.json.gz",
+      "arm": "control",
+      "joules": 138.75152302322417,
+      "tokens": 182,
+      "seconds": 0.6252739429473877
+    },
+    {
+      "trial": "010-sympy__sympy-16792-control.json.gz",
+      "arm": "control",
+      "joules": 172.73936058275973,
+      "tokens": 241,
+      "seconds": 0.7575993537902832
+    },
+    {
+      "trial": "011-scikit-learn__scikit-learn-13779-control.json.gz",
+      "arm": "control",
+      "joules": 157.3161864244938,
+      "tokens": 256,
+      "seconds": 0.7702534198760986
+    },
+    {
+      "trial": "012-matplotlib__matplotlib-25332-control.json.gz",
+      "arm": "control",
+      "joules": 164.16932672188287,
+      "tokens": 256,
+      "seconds": 0.797407865524292
+    },
+    {
+      "trial": "013-matplotlib__matplotlib-25079-control.json.gz",
+      "arm": "control",
+      "joules": 160.48081299752587,
+      "tokens": 252,
+      "seconds": 0.7985918521881104
+    },
+    {
+      "trial": "014-sympy__sympy-17022-control.json.gz",
+      "arm": "control",
+      "joules": 200.62232110023498,
+      "tokens": 256,
+      "seconds": 0.7986788749694824
+    },
+    {
+      "trial": "015-sympy__sympy-15011-control.json.gz",
+      "arm": "control",
+      "joules": 191.28030815568468,
+      "tokens": 256,
+      "seconds": 0.7890505790710449
+    },
+    {
+      "trial": "016-sympy__sympy-19254-control.json.gz",
+      "arm": "control",
+      "joules": 178.67911740303038,
+      "tokens": 256,
+      "seconds": 0.7705671787261963
+    },
+    {
+      "trial": "017-matplotlib__matplotlib-22835-control.json.gz",
+      "arm": "control",
+      "joules": 157.69987572431563,
+      "tokens": 256,
+      "seconds": 0.7990462779998779
+    },
+    {
+      "trial": "018-sympy__sympy-21847-control.json.gz",
+      "arm": "control",
+      "joules": 181.85023798516258,
+      "tokens": 256,
+      "seconds": 0.8031430244445801
+    },
+    {
+      "trial": "019-sympy__sympy-18698-control.json.gz",
+      "arm": "control",
+      "joules": 163.94254185199736,
+      "tokens": 256,
+      "seconds": 0.7913415431976318
+    },
+    {
+      "trial": "020-scikit-learn__scikit-learn-10297-control.json.gz",
+      "arm": "control",
+      "joules": 173.5546700922574,
+      "tokens": 256,
+      "seconds": 0.8011443614959717
+    },
+    {
+      "trial": "021-sympy__sympy-12171-control.json.gz",
+      "arm": "control",
+      "joules": 164.6210448861122,
+      "tokens": 256,
+      "seconds": 0.7718305587768555
+    },
+    {
+      "trial": "022-sympy__sympy-20590-control.json.gz",
+      "arm": "control",
+      "joules": 121.91606840492929,
+      "tokens": 224,
+      "seconds": 0.6844496726989746
+    },
+    {
+      "trial": "023-sympy__sympy-16503-control.json.gz",
+      "arm": "control",
+      "joules": 133.09875650772128,
+      "tokens": 184,
+      "seconds": 0.5457882881164551
+    },
+    {
+      "trial": "024-sympy__sympy-18087-control.json.gz",
+      "arm": "control",
+      "joules": 86.85178140997887,
+      "tokens": 177,
+      "seconds": 0.514214277267456
+    },
+    {
+      "trial": "025-sympy__sympy-15609-control.json.gz",
+      "arm": "control",
+      "joules": 136.77219141247406,
+      "tokens": 207,
+      "seconds": 0.6183726787567139
+    },
+    {
+      "trial": "026-matplotlib__matplotlib-25498-control.json.gz",
+      "arm": "control",
+      "joules": 182.07081235460328,
+      "tokens": 256,
+      "seconds": 0.8024718761444092
+    },
+    {
+      "trial": "027-scikit-learn__scikit-learn-11040-control.json.gz",
+      "arm": "control",
+      "joules": 154.69176690748253,
+      "tokens": 245,
+      "seconds": 0.7412142753601074
+    },
+    {
+      "trial": "028-scikit-learn__scikit-learn-15512-control.json.gz",
+      "arm": "control",
+      "joules": 181.6687542356172,
+      "tokens": 256,
+      "seconds": 0.7944250106811523
+    },
+    {
+      "trial": "029-sympy__sympy-15345-control.json.gz",
+      "arm": "control",
+      "joules": 132.2702418446541,
+      "tokens": 256,
+      "seconds": 0.7431156635284424
+    },
+    {
+      "trial": "030-sympy__sympy-13043-control.json.gz",
+      "arm": "control",
+      "joules": 133.73079206009425,
+      "tokens": 186,
+      "seconds": 0.541428804397583
+    },
+    {
+      "trial": "031-matplotlib__matplotlib-18869-control.json.gz",
+      "arm": "control",
+      "joules": 157.83159865308556,
+      "tokens": 256,
+      "seconds": 0.788398265838623
+    },
+    {
+      "trial": "032-sympy__sympy-13437-control.json.gz",
+      "arm": "control",
+      "joules": 149.75309950149713,
+      "tokens": 256,
+      "seconds": 0.7696034908294678
+    }
+  ]
+}
