@@ -1,0 +1,4 @@
+name, power.limit [W], driver_version, memory.total [MiB]
+NVIDIA GeForce RTX 3090, 330.00 W, 580.65.06, 24576 MiB
+Linux 6.8.0-57-generic
+Python 3.12.3

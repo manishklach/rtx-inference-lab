@@ -5,6 +5,7 @@ from itertools import count
 import secrets
 import socket
 import ssl
+import struct
 import queue
 import threading
 import subprocess
@@ -57,9 +58,22 @@ def first_frames(streams, read_frame, stripe_count=1):
         try:
             for seq in count():
                 frame = read_frame(stream)
+                while frame and frame[:1] == b"F":
+                    # A copy of the first token frame; stripe numbering is unchanged.
+                    if seq or frame[1:2] not in (b"B", b"E", b"P"):
+                        raise ValueError("Invalid first-frame copy")
+                    inbox.put((0, frame[1:]))
+                    frame = read_frame(stream)
                 if not frame:
                     raise EOFError("Truncated return stream")
-                inbox.put((lane%stripe_count+seq*stripe_count, frame))
+                number = lane % stripe_count + seq * stripe_count
+                if frame[:1] == b"R":
+                    size, = struct.unpack_from("<I", frame, 1)
+                    if not number or not 0 < size < len(frame)-5:
+                        raise ValueError("Invalid previous-frame copy")
+                    inbox.put((number-1, frame[5:5+size]))
+                    frame = frame[5+size:]
+                inbox.put((number, frame))
                 if frame[:1] == b"T":
                     return
         except Exception as error:

@@ -35,6 +35,47 @@ class DeliveryTest(unittest.TestCase):
             self.assertEqual(list(first_frames(streams, read, stripes)), events + [b"T"])
         self.assertTrue(all(stream.read() == b"" for stream in streams))
 
+    def test_first_and_previous_copies_preserve_burst_framing(self):
+        import struct
+        streams = [io.BytesIO() for _ in range(4)]
+        bursts = [[b"B" + bytes([i]) for i in range(n)] for n in (9, 14)]
+        for events in bursts:
+            for lane, stream in enumerate(streams):
+                if lane % 2:
+                    send(stream, b"F" + events[0])
+                for i in range(lane % 2, len(events), 2):
+                    packet = events[i]
+                    if i:
+                        previous = events[i-1]
+                        packet = b"R" + struct.pack("<I", len(previous)) + previous + packet
+                    send(stream, packet)
+                send(stream, b"T")
+        for stream in streams:
+            stream.seek(0)
+        for events in bursts:
+            self.assertEqual(list(first_frames(streams, read, 2)), events + [b"T"])
+
+    def test_later_stripe_releases_stalled_frames(self):
+        import struct
+        import threading
+        gate = threading.Event()
+        events = [b"B" + bytes([i]) for i in range(4)]
+        slow = iter([events[0], events[2], b"T"])
+        def wrapped(i):
+            previous = events[i-1]
+            return b"R" + struct.pack("<I", len(previous)) + previous + events[i]
+        fast = iter([b"F" + events[0], wrapped(1), wrapped(3), b"T"])
+        def receive(stream):
+            if stream is slow and not gate.wait(2):
+                raise TimeoutError("Backup did not arrive")
+            return next(stream)
+        received = first_frames([slow, fast], receive, 2)
+        try:
+            self.assertEqual([next(received) for _ in events], events)
+        finally:
+            gate.set()
+        self.assertEqual(list(received), [b"T"])
+
     def test_ordered_release(self):
         events = [b"E" + bytes([i]) for i in range(17)]
         for stripes, copies in ((1, 3), (4, 1), (6, 2)):

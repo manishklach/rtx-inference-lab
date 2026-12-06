@@ -79,12 +79,13 @@ class PrefixTests(unittest.TestCase):
         output=torch.zeros(16,dtype=torch.long)
         e.graphs={16:(types.SimpleNamespace(replay=lambda: output.copy_(e._forward(*inputs))), inputs, output)}
         results=[]
-        for mode in ('off','cold','warm'):
+        for mode in ('off','cold','warm','warm-indexed'):
+            e.indexed_prefill = mode == 'warm-indexed'
             e.free,e.waiting,e.live = list(range(16)),deque(),[]
             e.cache=torch.zeros(2,2,16,800,2,8)
             e.just_prefilled=False
             e.prefix_cache=PrefixCache() if mode != 'off' else None
-            if mode == 'warm':
+            if mode.startswith('warm'):
                 e.add_request(Request(0,rows[0].prompt_ids[:384]+[42,43],1))
                 e.step()
                 e.prefix_cache.reset_counts()
@@ -102,4 +103,5 @@ class PrefixTests(unittest.TestCase):
         self.assertEqual(results[0],results[1])
         self.assertEqual(len(results[1]),100)
         self.assertEqual(results[0],results[2])
+        self.assertEqual(results[2],results[3])
         self.assertTrue(all(len(ids)==3 for ids in results[0].values()))

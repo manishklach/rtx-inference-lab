@@ -13,6 +13,10 @@ How fast can one 24 GB RTX 3090 serve 100 simultaneous Qwen3-0.6B requests, and 
 
 The scheduling experiments use a 50,530-input-token burst. The cache experiment uses 51,443 input tokens with a common prefix. Compare policies against the control in their own experiment. In eight matched cache-off bursts per engine, shortest-first reached 3,279 output tok/s, large initial prefill 3,254, vLLM 2,883 and SGLang 2,358. vLLM had the shortest p99 inter-token gap at 79 ms. [Four-way measurements and traces](experiments/comparison/README.md)
 
+## v0.10.0 experiment · Profiling the remaining warm misses
+
+Indexed KV reads during prefill and extra copies of computed return frames delivered **3,679 output tok/s** and a **36.9 ms client p99 gap** across twelve warm bursts on one RTX 3090. Median and p99 TTFT were **639 and 702 ms**. Four bursts met every target, compared with two for the same-pod v0.9 control. [Seven-miss profile, paired graphs, correctness check and raw traces](experiments/v10/README.md)
+
 ## v0.9.0 · Warm connections and late uploads
 
 On one RTX 3090, six remote connection sets carried three primed bursts each. Reuse delivered **3,676 tok/s** and a **40 ms p99 inter-token gap** across bursts, with **644 ms median TTFT** and **683 ms p99 TTFT**. These are medians of per-burst measurements. **Two of twelve** reused bursts and **zero of six** fresh bursts met all four targets simultaneously. [Per-burst graph, profiles of the two v0.8 misses, and reproduction steps](experiments/v09/README.md)

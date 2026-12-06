@@ -29,6 +29,7 @@ class CompactQwen:
     ):
         if min(capacity, context, prefill_budget) < 1:
             raise ValueError("Capacity, context and prefill budget must be positive")
+        self.indexed_prefill = False
         self.prefix_cache = None
         self.single_upload = False
         self.early_budget = 0
@@ -155,6 +156,10 @@ class CompactQwen:
                     values[slots[:end], positions[:end]] = v[:end]
                 if history is None:
                     att_k, att_v, key_offsets, max_keys = k[:end], v[:end], cu, maxlen
+                elif self.indexed_prefill:
+                    key_indices, key_offsets, max_keys = history
+                    att_k = keys.flatten(0, 1).index_select(0, key_indices)
+                    att_v = values.flatten(0, 1).index_select(0, key_indices)
                 else:
                     key_slots, key_positions, key_offsets, max_keys = history
                     att_k = keys[key_slots, key_positions]
@@ -245,9 +250,13 @@ class CompactQwen:
             history = None
             if any(restored):
                 full = [r.length for r in batch]
-                history = (gpu([r.slot for r in batch for _ in range(r.length)]),
-                           gpu([pos for n in full for pos in range(n)]),
-                           gpu([0, *accumulate(full)]), max(full))
+                key_offsets = gpu([0, *accumulate(full)])
+                if self.indexed_prefill:
+                    indices = gpu([r.slot*self.context + pos for r in batch for pos in range(r.length)])
+                    history = (indices, key_offsets, max(full))
+                else:
+                    history = (gpu([r.slot for r in batch for _ in range(r.length)]),
+                               gpu([pos for n in full for pos in range(n)]), key_offsets, max(full))
             decoding = self.live if self.mixed else []
             if decoding:
                 ids.extend(r.token for r in decoding)

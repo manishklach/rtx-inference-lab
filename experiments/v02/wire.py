@@ -70,7 +70,7 @@ def unpack_rows(data):
     return rows
 
 
-def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False, socket_transport=False, comparison_warmup=False, prefix_trial=None, concurrency=None, tls_return=False, return_copies=1, compact_burst=False, window_return=False, striped=False, mirror=False, connection_bursts=1, upload_probe=False, redundant_upload=False):
+def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False, socket_transport=False, comparison_warmup=False, prefix_trial=None, concurrency=None, tls_return=False, return_copies=1, compact_burst=False, window_return=False, striped=False, mirror=False, connection_bursts=1, upload_probe=False, redundant_upload=False, indexed_prefill=False, previous_frame=False):
     sys.path.insert(0, "/tmp/final")
     from qwen_compact import CompactQwen
     from rtx_benchmark import random_dataset
@@ -82,6 +82,8 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
         fine_buckets=any(POLICIES[name].fine_buckets for name in policies),
         capture_fused_decode=any(POLICIES[name].decode_fusion for name in policies),
     )
+    engine.indexed_prefill = indexed_prefill
+    prior_packet = None
     steps = []
     emission_steps = []
     first_token_times = {}
@@ -259,6 +261,11 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
                   b"E" + b"".join(EVENT.pack(e.req_id, e.token_id, e.finished) for e in events))
         if pad_event or (policy and policy.stream_frame_bytes):
             packet = (b'P' + bytes([len(events)]) + packet[1:]).ljust(policy.stream_frame_bytes or 3072, b'\0')
+        if previous_frame:
+            current = packet
+            if prior_packet is not None:
+                packet = b"R" + HEADER.pack(len(prior_packet)) + prior_packet + current
+            prior_packet = current
         if tls_return:
             info = tls_channels[lane][0].getsockopt(socket.IPPROTO_TCP, socket.TCP_INFO, 104)
             tcp_samples.append(tuple(struct.unpack_from("=I", info, off)[0] for off in (24,68,80,100)))
@@ -269,6 +276,10 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
         else:
             send(output,packet)
         frame_number += 1
+        if previous_frame and frame_number == 1:
+            for index, (_, stream) in enumerate(tls_channels):
+                if index % stripe_count != 0:
+                    send(stream, b"F" + packet)
         if tls_return:
             for _, stream in tls_channels[lane+stripe_count::stripe_count]:
                 send(stream, packet)
@@ -326,6 +337,7 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
                 request_arrivals.clear()
                 tcp_samples.clear()
                 frame_number = 0
+                prior_packet = None
                 print("NEXT", flush=True)
             if trial < len(policies):
                 policy = configure(trial)
@@ -374,6 +386,8 @@ def client(args):
         + (f" --tls-return --return-copies {args.return_copies}" if args.tls_port else "")
         + (" --window-return" if args.window_return else "")
         + (f" --connection-bursts {args.connection_bursts}" if args.connection_bursts > 1 else "")
+        + (" --indexed-prefill" if args.indexed_prefill else "")
+        + (" --previous-frame" if args.previous_frame else "")
         + (" --upload-probe" if args.upload_probe else "")
         + (" --redundant-upload" if args.redundant_upload else "")
         + (" --mirror" if args.mirror else "")
@@ -620,6 +634,8 @@ def client(args):
                 result["connection_burst"] = trial + 1
                 result["idle_since_last_token_s"] = None if previous_last is None else start - previous_last
                 previous_last = start + elapsed
+            if args.indexed_prefill or args.previous_frame:
+                result.update(indexed_prefill=args.indexed_prefill, previous_frame=args.previous_frame)
             if args.upload_probe:
                 stats = result["cache_stats"]
                 arrivals = list(stats["request_arrivals"].values())
@@ -695,6 +711,8 @@ if __name__ == "__main__":
     p.add_argument("--serve", action="store_true")
     p.add_argument("--concurrency", type=int, choices=range(1,101), metavar="1..100")
     p.add_argument("--connection-bursts", type=int, default=1)
+    p.add_argument("--indexed-prefill", action="store_true")
+    p.add_argument("--previous-frame", action="store_true")
     p.add_argument("--upload-probe", action="store_true")
     p.add_argument("--redundant-upload", action="store_true")
     p.add_argument("--mirror", action="store_true", help="Duplicate each stripe on a second connection")
@@ -739,6 +757,8 @@ if __name__ == "__main__":
     if (args.upload_probe and args.connection_bursts < 2) or (args.redundant_upload and
             (not args.upload_probe or not (args.sharded_upload or args.serve))):
         p.error("Upload probes require warm bursts; redundant upload requires sharded prompts")
+    if args.previous_frame and not args.striped:
+        p.error("Previous-frame copies require striped delivery")
     if args.mirror and (not args.striped or args.return_copies % 2):
         p.error("Mirroring requires even striped channel count")
     if args.striped and (args.return_copies < 2 or not (args.tls_port or args.tls_return)):
@@ -762,6 +782,6 @@ if __name__ == "__main__":
             or args.socket_transport):
         p.error("External comparison requires --policies wire --lanes 4 --group 4 and standard transport")
     if args.serve:
-        serve(args.capacity, args.budget, args.lanes, args.bucket_step, args.policies, args.profile_steps, args.socket_transport, args.comparison_warmup, args.prefix_trial, args.concurrency, args.tls_return, args.return_copies, args.compact_burst, args.window_return, args.striped, args.mirror, args.connection_bursts, args.upload_probe, args.redundant_upload)
+        serve(args.capacity, args.budget, args.lanes, args.bucket_step, args.policies, args.profile_steps, args.socket_transport, args.comparison_warmup, args.prefix_trial, args.concurrency, args.tls_return, args.return_copies, args.compact_burst, args.window_return, args.striped, args.mirror, args.connection_bursts, args.upload_probe, args.redundant_upload, args.indexed_prefill, args.previous_frame)
     else:
         client(args)
