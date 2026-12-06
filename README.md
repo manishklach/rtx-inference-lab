@@ -13,6 +13,14 @@ How fast can one 24 GB RTX 3090 serve 100 simultaneous Qwen3-0.6B requests, and 
 
 The scheduling experiments use a 50,530-input-token burst. The cache experiment uses 51,443 input tokens with a common prefix. Compare policies against the control in their own experiment. In eight matched cache-off bursts per engine, shortest-first reached 3,279 output tok/s, large initial prefill 3,254, vLLM 2,883 and SGLang 2,358. vLLM had the shortest p99 inter-token gap at 79 ms. [Four-way measurements and traces](experiments/comparison/README.md)
 
+## v0.8.0 · Where does the stream pause?
+
+On the same RTX 3090, the remote SSH client saw a **193 ms** p99 inter-token gap while the worker emitted tokens **13 ms** apart at p99. Four paired bursts tested a new prompt upload format and a striped TLS return. The remote client gap fell to **46 ms**, throughput moved from **3,728 to 3,655 tok/s**, and median time to first token (TTFT) fell from **739 to 700 ms**. These are medians across bursts.
+
+![Remote SSH, remote striped TLS and on-pod SSH compared on throughput, median TTFT and p99 inter-token gap](docs/v08-placement.png)
+
+**Two of four remote striped bursts** cleared 3,500 tok/s and stayed below 54 ms p99 gap in the same run. None also matched the earlier 635 ms TTFT. With the client on the pod using ordinary SSH, **six of six** cleared all three targets, with a median of **4,481 tok/s**, **286 ms TTFT** and a **13 ms p99 gap**. That measurement ends at the on-pod receiver. [Per-burst graph and interpretation](docs/innovation-research-breakthroughs.md#v080--where-the-delivery-delay-accumulated) · [Traces and reproduction](experiments/v08/README.md)
+
 ## v0.7.0 · What reaches the client?
 
 **RTX 3090 burst.** Sending the 384-token prefix by reference cut upload traffic from 116,480 to 43,925 bytes. With a raw SSH terminal (PTY) return, the primed decoder delivered **3,846 output tok/s**, **635 ms median and p99 time to first token**, and a **34 ms p99 token gap**. The same-pod cache-on control measured 3,696 tok/s and a 69 ms gap. Five of six candidate bursts beat the historical 54 ms vLLM gap. [RTX confirmation and profiles](experiments/v07/README.md)
@@ -24,9 +32,6 @@ The scheduling experiments use a 50,530-input-token burst. The cache experiment 
 ![MI300X throughput and p99 token gap by upload codec and SSH return channel](docs/mi300x-transport.png)
 
 **One reader versus a full burst.** On a separate 310 W RTX 3090, one stream decoded at **399 tok/s** at the client, or **153 tok/s** including first-token waits. At 100 outstanding requests the client received **3,674 tok/s** in aggregate. Its p99 gap reached **227 ms** while the worker p99 was **16 ms**. The 34 ms confirmation result describes one session. [Concurrency sweep and metric definitions](experiments/concurrency/README.md)
-
-**v0.8.0 delivery experiment.** On a fresh 310 W RTX 3090, striping the remote token stream cut the median client p99 gap from 193 to 46 ms while the worker stayed near 13 ms. Two of four candidate bursts met both the 54 ms gap and 3,500 tok/s targets. Median first-token time improved from 739 to 700 ms in this comparison. [Paired traces, TCP diagnosis and client placement](experiments/v08/README.md)
-
 
 ![Throughput, median user decode speed and worker and client gaps at concurrency 1, 8, 16 and 100](experiments/concurrency/scaling.png)
 

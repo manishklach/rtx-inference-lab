@@ -67,3 +67,15 @@ Doubling capacity from four to eight entries gained 9.66 percentage points of to
 ## Questions still open
 
 How do the two lab policies compare with vLLM and SGLang on the exact same 3090 workload? Can Inkling 2 Mini benefit from speculative decoding on B300 or H200 at realistic concurrency? The comparison harness and Inkling recipe are ready for hardware validation. Neither experiment has produced a competitive GPU result yet. [Comparison protocol](../experiments/comparison/README.md)
+
+## v0.8.0 · Where the delivery delay accumulated
+
+The earlier concurrency sweep recorded a median client p99 gap of 227 ms and a worker p99 of 16 ms. Matching consecutive tokens by request revealed that the worker typically took only 10.6–11.1 ms to emit the token pairs in the client's slowest 1%. In two new single-connection TLS trials the sender filled a ten-segment congestion window on a 313–319 ms round trip. The eleventh frame arrived after 254 or 358 ms, followed within 0.1 ms by the next frame. This demonstrates how delivery can bunch up ready tokens. The historical SSH traces do not contain the TCP counters needed to reconstruct each original stall.
+
+![Delivery throughput, first-token latency and inter-token gap at two receiver locations](v08-placement.png)
+
+The paired candidate uploaded four self-contained shared-prefix groups and sent successive frames over six TLS connections, with a second copy of each stripe. The client timed each frame when it could deliver it in order. Both prompt packaging and return transport changed together. Three candidate bursts cleared the throughput threshold and three cleared the gap threshold. Their intersection contains just two bursts.
+
+![Individual remote and on-pod bursts against both targets; B1 through B4 identify the remote striped trials](v08-bursts.png)
+
+B1 delivered 3,699 tok/s but paused for 90.31 ms at p99. B2 streamed within 38.05 ms but delivered only 3,393 tok/s. B3 and B4 passed both thresholds at 3,656 and 3,654 tok/s with gaps of 24.38 and 53.45 ms. None of the four preserved the historical 635 ms median and p99 TTFT. Moving the SSH receiver onto the pod brought the client and worker p99 gaps to approximately 13 ms in all six runs. This placement also changes the client host and OS and leaves onward delivery to the end user unmeasured. [Trace data and methodology](../experiments/v08/README.md)
