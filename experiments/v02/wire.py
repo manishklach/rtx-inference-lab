@@ -294,6 +294,10 @@ def client(args):
     if args.external_engine:
         name = args.external_engine
         cmd[-1] = f"cd /tmp/final && /tmp/{name}-venv/bin/python -u /tmp/comparison_worker.py {name}"
+        if args.transport_profile:
+            cmd[-1] += " --transport-profile " + args.transport_profile
+        if args.interactive_return:
+            cmd[-1] = "stty raw -echo && " + cmd[-1] + " 2>/tmp/wire-pty.log"
         if args.prefix_trial:
             cmd[-1] += " --prefix-trial " + args.prefix_trial
     if args.prefix_trial:
@@ -368,7 +372,7 @@ def client(args):
                            if policy and policy.short_first else rows)
 
             def upload(lane, stream):
-                if policy and policy.prefix_wire:
+                if (policy and policy.prefix_wire) or args.transport_profile == "prefix":
                     from burst_policy import PrefixWire
                     encode = PrefixWire().pack
                 else:
@@ -480,6 +484,7 @@ if __name__ == "__main__":
     p.add_argument("--comparison-warmup", action="store_true")
     p.add_argument("--prefix-trial", choices=["cold-off","cold-on","warm-off","warm-on"])
     p.add_argument("--external-engine", choices=["vllm", "sglang"])
+    p.add_argument("--transport-profile", choices=["literal", "prefix"])
     p.add_argument("--socket-transport", action="store_true", help="Use loopback sockets over a single encrypted SSH tunnel")
     p.add_argument("--interactive-return", action="store_true", help="Raw PTY for the output SSH channel")
     p.add_argument("--profile-steps", action="store_true")
@@ -511,8 +516,10 @@ if __name__ == "__main__":
         p.error("Prefix comparison requires a single custom policy in a fresh worker")
     if args.comparison_warmup and not args.policies:
         p.error("Comparison warmup requires a named policy")
+    if args.transport_profile and (args.external_engine != "vllm" or args.prefix_trial != "warm-on"):
+        p.error("Transport profiling requires primed vLLM")
     if args.external_engine and (args.policies != ["wire"] or args.lanes != 4
-            or args.group != 4 or args.profile_steps or args.serve or args.interactive_return
+            or args.group != 4 or args.profile_steps or args.serve or (args.interactive_return and not args.transport_profile)
             or args.socket_transport):
         p.error("External comparison requires --policies wire --lanes 4 --group 4 and standard transport")
     if args.serve:

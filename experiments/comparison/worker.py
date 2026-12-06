@@ -55,7 +55,7 @@ def adapter(name, cache=False, cached=None):
     return generate, engine
 
 
-async def serve(generate, output, metadata, lanes=4, count=100, finalize=None):
+async def serve(generate, output, metadata, lanes=4, count=100, finalize=None, transport=None):
     from wire import EVENT, HEADER, send, unpack_rows
     clients = asyncio.Queue()
     def connect(reader, writer):
@@ -64,8 +64,13 @@ async def serve(generate, output, metadata, lanes=4, count=100, finalize=None):
 
     pending = bytearray()
     chunks = []
+    frame_ids = []
+    emissions = []
     def flush():
         if pending:
+            if transport:
+                emissions.append((time.perf_counter(), frame_ids.copy()))
+                frame_ids.clear()
             send(output, b"E" + pending)
             pending.clear()
 
@@ -82,6 +87,8 @@ async def serve(generate, output, metadata, lanes=4, count=100, finalize=None):
                 ended = emitted == req.max_tokens or token in EOS
                 if not pending:
                     asyncio.get_running_loop().call_soon(flush)
+                if transport:
+                    frame_ids.append(req.req_id)
                 pending.extend(EVENT.pack(req.req_id, token, ended))
         if not ended:
             raise ValueError(f"Engine ended request {req.req_id} early after {emitted} IDs")
@@ -90,10 +97,18 @@ async def serve(generate, output, metadata, lanes=4, count=100, finalize=None):
     arrivals = []
     inbox = asyncio.Queue()
     async def receive(reader):
+        if transport == "prefix":
+            from burst_policy import PrefixWire
+            from rtx_benchmark import Request
+            decoder = PrefixWire()
+        else:
+            decoder = None
         while True:
             size, = HEADER.unpack(await reader.readexactly(HEADER.size))
             packet = await reader.readexactly(size)
-            inbox.put_nowait((time.perf_counter(), unpack_rows(packet)))
+            arrival = time.perf_counter()
+            rows = decoder.unpack(packet, Request) if decoder else unpack_rows(packet)
+            inbox.put_nowait((arrival, rows))
 
     server = await asyncio.start_server(connect, "127.0.0.1", 0)
     output.write(f"READY {server.sockets[0].getsockname()[1]}\n".encode())
@@ -114,6 +129,9 @@ async def serve(generate, output, metadata, lanes=4, count=100, finalize=None):
                 for task in readers:
                     task.cancel()
             flush()
+            if transport:
+                metadata["upload"] = transport
+                metadata["emission_frames"] = [(t-min(arrivals), ids) for t, ids in emissions]
             if finalize:
                 metadata["cache_stats"] = finalize()
             send(output, b"T" + struct.pack("<dd", max(arrivals)-min(arrivals),
@@ -124,7 +142,7 @@ async def serve(generate, output, metadata, lanes=4, count=100, finalize=None):
                 writer.close()
 
 
-async def main(name, output, trial=None):
+async def main(name, output, trial=None, transport=None):
     import torch
     from rtx_benchmark import random_dataset
     cache = bool(trial and trial.endswith('-on'))
@@ -148,26 +166,31 @@ async def main(name, output, trial=None):
         if trial.startswith("warm"):
             await warm_one(Request(0, rows[0].prompt_ids[:384] + [42,43], 1))
         cached.clear()
-        meter = PeakVRAM()
+        meter = None if torch.version.hip else PeakVRAM()
         def finalize():
             if set(cached) != set(range(100)):
                 raise ValueError("Missing per-request cached-token telemetry")
-            return dict(hit_requests=sum(n > 0 for n in cached.values()),
+            stats = dict(hit_requests=sum(n > 0 for n in cached.values()),
                         reused_tokens=sum(cached.values()), requests=len(rows),
                         prompt_tokens=sum(len(r.prompt_ids) for r in rows),
-                        cached_tokens_by_request=cached, peak_device_bytes=meter.finish())
+                        cached_tokens_by_request=cached)
+            if meter:
+                stats['peak_device_bytes'] = meter.finish()
+            return stats
     await serve(generate, output, dict(engine=name, version=version(name),
         model=MODEL, revision=REVISION, torch=torch.__version__, cuda=torch.version.cuda,
-        gpu=torch.cuda.get_device_name(), prefix_cache=cache), finalize=finalize)
+        gpu=torch.cuda.get_device_name(), arch=getattr(torch.cuda.get_device_properties(0), "gcnArchName", None),
+        device_bytes=torch.cuda.get_device_properties(0).total_memory, hip=torch.version.hip, prefix_cache=cache), finalize=finalize, transport=transport)
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("engine", choices=["vllm", "sglang"])
     p.add_argument('--prefix-trial', choices=['cold-off','cold-on','warm-off','warm-on'])
+    p.add_argument('--transport-profile', choices=['literal','prefix'])
     args = p.parse_args()
     sys.path.insert(0, "/tmp/final")
     # Libraries and child processes may log to stdout. Reserve the wire descriptor.
     with os.fdopen(os.dup(1), "wb") as output:
         os.dup2(2, 1)
-        asyncio.run(main(args.engine, output, args.prefix_trial))
+        asyncio.run(main(args.engine, output, args.prefix_trial, args.transport_profile))

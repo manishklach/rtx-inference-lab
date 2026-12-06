@@ -1,0 +1,24 @@
+Python 3.12.12
+2.9.0a0+git1c57644 0.11.1rc2.dev141+g38f225c2a 7.0.51831-a3e329ad8 _CudaDeviceProperties(name='', major=9, minor=4, gcnArchName='gfx942:sramecc+:xnack-', total_memory=196592MB, multi_processor_count=304, uuid=35346666-6233-6165-6266-636564333732, pci_bus_id=5, pci_device_id=0, pci_domain_id=0, L2_cache_size=4MB)
+
+
+============================ ROCm System Management Interface ============================
+====================================== Product Info ======================================
+GPU[0]		: get_name, Error when calling libdrm
+GPU[0]		: Card Series: 		N/A
+GPU[0]		: Card Model: 		0x74a1
+GPU[0]		: Card Vendor: 		Advanced Micro Devices, Inc. [AMD/ATI]
+GPU[0]		: Card SKU: 		MI3SRIOV
+GPU[0]		: Subsystem ID: 	0x74a1
+GPU[0]		: Device Rev: 		0x00
+GPU[0]		: Node ID: 		2
+GPU[0]		: GUID: 		28851
+GPU[0]		: GFX Version: 		gfx942
+==========================================================================================
+================================== End of ROCm SMI Log ===================================
+aiter==0.1.5.dev157+g9716b1b81
+tokenizers==0.22.1
+torch==2.9.0a0+git1c57644
+transformers==4.57.1
+triton==3.4.0
+vllm==0.11.1rc2.dev141+g38f225c2a.rocm700
