@@ -67,7 +67,7 @@ def unpack_rows(data):
     return rows
 
 
-def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False, socket_transport=False, comparison_warmup=False, prefix_trial=None):
+def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False, socket_transport=False, comparison_warmup=False, prefix_trial=None, concurrency=None):
     sys.path.insert(0, "/tmp/final")
     from qwen_compact import CompactQwen
     from rtx_benchmark import random_dataset
@@ -166,6 +166,13 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
                 stream = conn.makefile("rb")
                 conn.sendall(b"R")
                 threading.Thread(target=reader, args=(stream,), daemon=True).start()
+    request_arrivals = {}
+    def admit(rows, received):
+        for req in rows:
+            if concurrency:
+                request_arrivals[req.req_id] = received - start
+            engine.add_request(req)
+
     first_step = True
     while True:
         if not engine.has_unfinished() or not inbox.empty():
@@ -175,8 +182,7 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
             received, rows = item
             if start is None:
                 start = received
-            for r in rows:
-                engine.add_request(r)
+            admit(rows, received)
             continue
         if first_step and policy and policy.first_wave:
             # Bound coalescing from first worker arrival, including unpack time.
@@ -192,9 +198,8 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
                 if item is None:
                     return
                 received, rows = item
-                for r in rows:
-                    engine.add_request(r)
-                    queued += len(r.prompt_ids)
+                admit(rows, received)
+                queued += sum(len(r.prompt_ids) for r in rows)
             engine.budget = policy.first_wave
         if profile_steps:
             admitting = bool(engine.waiting and engine.free and (
@@ -216,6 +221,8 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
                   b"E" + b"".join(EVENT.pack(e.req_id, e.token_id, e.finished) for e in events))
         if pad_event or (policy and policy.stream_frame_bytes):
             packet = (b'P' + bytes([len(events)]) + packet[1:]).ljust(policy.stream_frame_bytes or 3072, b'\0')
+        if concurrency:
+            emission_steps.append((time.perf_counter() - start, [e.req_id for e in events]))
         send(output,packet)
         if profile_steps:
             if prefix_trial:
@@ -232,6 +239,9 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
                 if profile_steps:
                     stats['emission_steps'] = emission_steps
                     stats['step_profile'] = steps
+                if concurrency:
+                    stats["emission_steps"] = emission_steps
+                    stats["request_arrivals"] = request_arrivals
                 extra = json.dumps(stats).encode()
             send(
                 output,
@@ -287,6 +297,7 @@ def client(args):
         + (" --socket-transport" if args.socket_transport else "")
         + (" --prefix-trial " + args.prefix_trial if args.prefix_trial else "")
         + (" --comparison-warmup" if args.comparison_warmup else "")
+        + (f" --concurrency {args.concurrency}" if args.concurrency else "")
         + (" --profile-steps" if args.profile_steps else "")
         + (" --policies " + ",".join(args.policies) if args.policies else "")
         + (" 2>/tmp/wire-pty.log" if args.interactive_return else ""),
@@ -371,12 +382,37 @@ def client(args):
             upload_rows = (sorted(rows, key=lambda r: len(r.prompt_ids), reverse=policy.long_first)
                            if policy and policy.short_first else rows)
 
+            limited = args.concurrency is not None and args.concurrency < len(rows)
+            if limited:
+                queues = [queue.Queue() for _ in streams]
+                next_row = next_lane = 0
+
+                def schedule(count, offered):
+                    nonlocal next_row, next_lane
+                    stop = min(len(rows), next_row + count)
+                    while next_row < stop:
+                        group = upload_rows[next_row:min(next_row + args.group, stop)]
+                        for req in group:
+                            records[req.req_id].arrival_time = offered
+                        queues[next_lane].put(group)
+                        next_row += len(group)
+                        next_lane = (next_lane + 1) % len(streams)
+                    if next_row == len(rows):
+                        for q in queues:
+                            q.put(None)
+
+                schedule(args.concurrency, 0.0)
+
             def upload(lane, stream):
                 if (policy and policy.prefix_wire) or args.transport_profile == "prefix":
                     from burst_policy import PrefixWire
                     encode = PrefixWire().pack
                 else:
                     encode = pack18 if policy and policy.narrow_ids else pack_rows
+                if limited:
+                    while (group := queues[lane].get()) is not None:
+                        send(stream, encode(group))
+                    return
                 size = 1 if args.paced else args.group
                 for i in range(lane * size, len(rows), size * len(streams)):
                     if args.paced:
@@ -405,11 +441,14 @@ def client(args):
                 if not packet or packet[:1] not in (b"E",b"B"):
                     raise RuntimeError("Expected token events")
                 events = decode_events(packet[1:]) if packet[:1] == b"B" else EVENT.iter_unpack(packet[1:])
+                previously_done = len(done)
                 for i, t, end in events:
                     tokens[i].append(t)
                     records[i].token_times.append(elapsed)
                     if end:
                         done.add(i)
+                if limited and next_row < len(rows) and len(done) > previously_done:
+                    schedule(len(done) - previously_done, elapsed)
             timing = read(output)
             if timing[:1] != b"T":
                 raise RuntimeError("Missing worker timing")
@@ -439,6 +478,8 @@ def client(args):
                     result["cache_stats"] = result["external"].pop("cache_stats")
                 for key in ("capacity", "budget", "bucket_step"):
                     result.pop(key)
+            if args.concurrency:
+                result["concurrency"] = args.concurrency
             if args.socket_transport:
                 result['socket_transport'] = True
             if args.interactive_return:
@@ -489,6 +530,7 @@ if __name__ == "__main__":
     p.add_argument("--interactive-return", action="store_true", help="Raw PTY for the output SSH channel")
     p.add_argument("--profile-steps", action="store_true")
     p.add_argument("--serve", action="store_true")
+    p.add_argument("--concurrency", type=int, choices=range(1,101), metavar="1..100")
     p.add_argument("--capacity", type=int, default=100)
     p.add_argument("--budget", type=int, default=8192)
     p.add_argument("--repeats", type=int, default=3)
@@ -516,6 +558,9 @@ if __name__ == "__main__":
         p.error("Prefix comparison requires a single custom policy in a fresh worker")
     if args.comparison_warmup and not args.policies:
         p.error("Comparison warmup requires a named policy")
+    if args.concurrency and (args.policies != ["wave-prefix"] or args.prefix_trial != "warm-on"
+                             or args.profile_steps or args.external_engine):
+        p.error("Concurrency sweep requires the primed wave-prefix policy")
     if args.transport_profile and (args.external_engine != "vllm" or args.prefix_trial != "warm-on"):
         p.error("Transport profiling requires primed vLLM")
     if args.external_engine and (args.policies != ["wire"] or args.lanes != 4
@@ -523,6 +568,6 @@ if __name__ == "__main__":
             or args.socket_transport):
         p.error("External comparison requires --policies wire --lanes 4 --group 4 and standard transport")
     if args.serve:
-        serve(args.capacity, args.budget, args.lanes, args.bucket_step, args.policies, args.profile_steps, args.socket_transport, args.comparison_warmup, args.prefix_trial)
+        serve(args.capacity, args.budget, args.lanes, args.bucket_step, args.policies, args.profile_steps, args.socket_transport, args.comparison_warmup, args.prefix_trial, args.concurrency)
     else:
         client(args)

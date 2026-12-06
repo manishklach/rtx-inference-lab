@@ -1,0 +1,8 @@
+name, power.limit [W], driver_version, memory.total [MiB]
+NVIDIA GeForce RTX 3090, 310.00 W, 580.65.06, 24576 MiB
+Python 3.12.3
+flash_attn==2.8.3
+tokenizers==0.22.2
+torch==2.8.0+cu128
+transformers==4.57.6
+triton==3.4.0

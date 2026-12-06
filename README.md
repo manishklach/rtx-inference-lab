@@ -1,5 +1,7 @@
 # RTX inference lab
 
+[Deploy on RTX 3090 or AMD MI300X: setup, smoke test, benchmarks and teardown](docs/deploy.md)
+
 How fast can one 24 GB RTX 3090 serve 100 simultaneous Qwen3-0.6B requests, and what does that speed feel like to someone waiting for tokens? This lab follows the path from a dense PyTorch decoder at **106 output tok/s** to a streaming engine above **3,000 output tok/s**. The client records when each token arrives, so a run can improve aggregate throughput while making individual streams less smooth.
 
 | Question | What the RTX 3090 runs showed |
@@ -10,6 +12,8 @@ How fast can one 24 GB RTX 3090 serve 100 simultaneous Qwen3-0.6B requests, and 
 | What if requests share a long prompt? | With a 384-token shared prefix, cold caching reused 73.9% of all input tokens and raised throughput from 3,003 to 3,668 tok/s. |
 
 The scheduling experiments use a 50,530-input-token burst. The cache experiment uses 51,443 input tokens with a common prefix. Compare policies against the control in their own experiment. In eight matched cache-off bursts per engine, shortest-first reached 3,279 output tok/s, large initial prefill 3,254, vLLM 2,883 and SGLang 2,358. vLLM had the shortest p99 inter-token gap at 79 ms. [Four-way measurements and traces](experiments/comparison/README.md)
+
+The [RTX concurrency sweep](experiments/concurrency/README.md) measures one stream at 399 decode tok/s and 100 outstanding requests at 3,674 aggregate client tok/s, with p95 and p99 gaps at both the worker and client.
 
 ## v0.7.0 experiment · Profiling the primed inter-token gap
 
