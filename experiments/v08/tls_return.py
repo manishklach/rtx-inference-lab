@@ -65,8 +65,10 @@ def first_frames(streams, read_frame, stripe_count=1):
         except Exception as error:
             inbox.put((-(lane % stripe_count + 1), error))
 
-    for lane,stream in enumerate(streams):
-        threading.Thread(target=pump,args=(lane,stream),daemon=True).start()
+    readers = [threading.Thread(target=pump, args=(lane, stream), daemon=True)
+               for lane, stream in enumerate(streams)]
+    for reader in readers:
+        reader.start()
     pending = {}
     expected = 0
     remaining = [len(streams[i::stripe_count]) for i in range(stripe_count)]
@@ -85,6 +87,10 @@ def first_frames(streams, read_frame, stripe_count=1):
             expected += 1
             yield frame
             if frame[:1] == b"T":
+                for reader in readers:
+                    reader.join(timeout=60)
+                    if reader.is_alive():
+                        raise TimeoutError("Return lane did not drain")
                 return
 
 
