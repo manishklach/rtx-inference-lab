@@ -1,5 +1,26 @@
 # v0.11.0 long-context decode investigation
 
+**Qwen exceeded 300 client tok/s in the last 1,000 tokens on four of four suffix-verification runs. All 8,192 output IDs and the decoded text matched the released code answer every time. One of four matched pairs also kept both client latency metrics at or below its control.**
+
+| Four paired runs, median | Last 1K client tok/s | Whole-answer end-to-end tok/s | Client TTFT | Client p99 gap | Worker TTFT | Worker p99 gap |
+|---|---:|---:|---:|---:|---:|---:|
+| Original decoder | 242.0 | 281.1 | 411.2 ms | 30.1 ms | 26.2 ms | 4.27 ms |
+| Four-position suffix verification | 646.4 | 319.2 | 433.8 ms | 22.3 ms | 21.8 ms | 5.43 ms |
+
+The client p99 gap improved in three pairs. TTFT rose in three pairs, by 7.6, 10.7 and 139.4 ms. The candidate begins drafting only after token 6,800, so the first token follows the baseline prefill path. The worker timings and remote variation do not establish a cause for the client TTFT differences. At the worker, verified tokens arrive in groups and median p99 gap increased by 1.16 ms.
+
+Each answer used 390 successful verifier calls to deliver 1,390 tokens, with scalar fallback for the other two positions after activation. All four ended at the same length cap. The throughput gain depends on repetition in this particular code answer.
+
+The two separate preliminary trials with fused decode updates reached a median 255.7 last-1K client tok/s. Fused updates with eight fixed attention splits reached 226.4. Both preserved every ID. The successful suffix candidate uses the original scalar decode graph before activation.
+
+![Paired client throughput and latency](paired-client.png)
+
+![Fixed-position CUDA timings and individual remote trials](late-decode.png)
+
+The first two suffix pairs ran candidate then control, and the next two ran control then candidate. Controls C–F are the four matched trials. Controls A and B belong to the earlier fusion experiment. Each trial used a fresh warmed worker and a persistent SSH connection for the answer. The primary score covers tokens 7,193–8,192. The historical 248 tok/s figure covered tokens 7,001–8,000. [Paired differences](paired.csv) · [All 18 measured requests](trials.csv) · [Generated text, IDs and both clocks](results/)
+
+## Release baseline
+
 Two v0.10.0 traces per model provide the starting measurements. Run trace_profile.py locally to recompute these median rates from worker and remote-client timestamps.
 
 | Model and answer | First 1K worker / client | Tokens 7001â€“8000 worker / client | Last 1K worker / client |
@@ -40,7 +61,7 @@ Two 8,192-token prose requests used the default backend sampler, followed by two
 
 Numbers are medians of two per-answer measurements in each mode. The small sample and fixed treatment order limit conclusions about network latency.
 
-The release already ran the full GGUF on a 3090. For a first controlled experiment, restart the same server with INKLING_BACKEND_SAMPLING=0 and compare with the default value 1. Run client.py --model inkling --prompt prose with separate --output directories for each treatment. Keep greedy decoding, the pinned GGUF, eight-thousand-token cap and the SSH path fixed. Compare generated IDs, TTFT, delivery gaps and the final 1K rate. An H200 run would be a separate hardware comparison.
+The release already ran the full GGUF on a 3090. To reproduce the sampler test, restart the same server with INKLING_BACKEND_SAMPLING=0 and compare with the default value 1. Run client.py --model inkling --prompt prose with separate --output directories for each treatment. Keep greedy decoding, the pinned GGUF, eight-thousand-token cap and the SSH path fixed. Compare generated IDs, TTFT, delivery gaps and the final 1K rate. An H200 run would be a separate hardware comparison.
 
 ## Verifying repeated continuations
 
