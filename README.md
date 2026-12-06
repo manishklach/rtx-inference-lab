@@ -11,6 +11,10 @@ How fast can one 24 GB RTX 3090 serve 100 simultaneous Qwen3-0.6B requests, and 
 
 The scheduling experiments use a 50,530-input-token burst. The cache experiment uses 51,443 input tokens with a common prefix. Compare policies against the control in their own experiment. In eight matched cache-off bursts per engine, shortest-first reached 3,279 output tok/s, large initial prefill 3,254, vLLM 2,883 and SGLang 2,358. vLLM had the shortest p99 inter-token gap at 79 ms. [Four-way measurements and traces](experiments/comparison/README.md)
 
+## v0.7.0 experiment · Profiling the primed inter-token gap
+
+On a second RTX 3090 the original primed large-prefill policy measured a 69 ms p99 inter-token gap. Reusing exact prefix IDs on the upload lanes and changing the SSH return channel delivered **3,846 output tok/s**, **635 ms median and p99 TTFT**, and a **34 ms p99 gap**. All six confirmation bursts exceeded 3,500 tok/s; five also fell below the earlier vLLM reference of 54 ms. [Matched controls, profiling method and traces](experiments/v07/README.md)
+
 ## v0.6.0 · Four engines serving the same shared prefix
 
 A burst of 100 requests shared its first 384 input tokens. We ran both lab policies, vLLM 0.11.0 and SGLang 0.5.6 on one 310 W RTX 3090. Each bar is the median of eight bursts. Time to first token (TTFT) includes the wait from simultaneous arrival. The inter-token gap measures the wait between successive token receipts within a request.

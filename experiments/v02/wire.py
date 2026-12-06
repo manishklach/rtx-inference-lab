@@ -80,6 +80,7 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
         capture_fused_decode=any(POLICIES[name].decode_fusion for name in policies),
     )
     steps = []
+    emission_steps = []
     first_token_times = {}
     finished = 0
     start = None
@@ -136,9 +137,17 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
     forward_stream = None
 
     def reader(stream):
+        if any(POLICIES[name].prefix_wire for name in policies):
+            from burst_policy import PrefixWire
+            from rtx_benchmark import Request
+            decoder = PrefixWire()
+        else:
+            decoder = None
         while (packet := read(stream)) is not None:
             received = time.perf_counter()
-            inbox.put((received, unpack_rows(packet)))
+            packed = packet[0] == 0 or packet[0] & 128
+            rows = decoder.unpack(packet, Request) if decoder and packed else unpack_rows(packet)
+            inbox.put((received, rows))
         inbox.put(None)
 
     if lanes == 1:
@@ -205,10 +214,12 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
         output = forward_stream if forwarded or socket_transport else sys.stdout.buffer
         packet = (encode_events(events) if forwarded else
                   b"E" + b"".join(EVENT.pack(e.req_id, e.token_id, e.finished) for e in events))
-        if pad_event:
-            packet = (b'P' + bytes([len(events)]) + packet[1:]).ljust(3072, b'\0')
+        if pad_event or (policy and policy.stream_frame_bytes):
+            packet = (b'P' + bytes([len(events)]) + packet[1:]).ljust(policy.stream_frame_bytes or 3072, b'\0')
         send(output,packet)
         if profile_steps:
+            if prefix_trial:
+                emission_steps.append((computed - start, [e.req_id for e in events]))
             steps.append((kind, len(events), computed - before, time.perf_counter() - computed))
         finished += sum(e.finished for e in events)
         if finished == 100:
@@ -218,12 +229,15 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
                 stats.update(peak_device_bytes=device_memory.finish(), peak_allocated_bytes=torch.cuda.max_memory_allocated(),
                              peak_reserved_bytes=torch.cuda.max_memory_reserved(),
                              gpu=torch.cuda.get_device_name(), torch_version=torch.__version__)
+                if profile_steps:
+                    stats['emission_steps'] = emission_steps
+                    stats['step_profile'] = steps
                 extra = json.dumps(stats).encode()
             send(
                 output,
                 b"T"
                 + struct.pack("<dd", received - start, time.perf_counter() - start)
-                + (json.dumps([steps, first_token_times]).encode() if profile_steps else extra),
+                + (json.dumps([steps, first_token_times]).encode() if profile_steps and not prefix_trial else extra),
             )
             finished, start = 0, None
             steps.clear()
@@ -354,12 +368,17 @@ def client(args):
                            if policy and policy.short_first else rows)
 
             def upload(lane, stream):
+                if policy and policy.prefix_wire:
+                    from burst_policy import PrefixWire
+                    encode = PrefixWire().pack
+                else:
+                    encode = pack18 if policy and policy.narrow_ids else pack_rows
                 size = 1 if args.paced else args.group
                 for i in range(lane * size, len(rows), size * len(streams)):
                     if args.paced:
                         time.sleep(max(0, start + times[i] - clock()))
                     group = upload_rows[i : i + size]
-                    send(stream, pack18(group) if policy and policy.narrow_ids else pack_rows(group))
+                    send(stream, encode(group))
 
             senders = [
                 threading.Thread(target=upload, args=(i, s))
@@ -420,7 +439,7 @@ def client(args):
                 result['socket_transport'] = True
             if args.interactive_return:
                 result["interactive_return"] = True
-            if args.profile_steps:
+            if args.profile_steps and not args.prefix_trial:
                 result["step_profile"], result["worker_first_token_s"] = json.loads(timing[17:])
             mode = "paced" if args.paced else "burst"
             if policy and not args.external_engine:
@@ -488,7 +507,7 @@ if __name__ == "__main__":
         args.repeats = len(args.policies)
     if (args.interactive_return or args.socket_transport) and args.lanes < 2:
         p.error("Interactive return requires separate upload lanes")
-    if args.prefix_trial and (len(args.policies) != 1 or args.profile_steps):
+    if args.prefix_trial and len(args.policies) != 1:
         p.error("Prefix comparison requires a single custom policy in a fresh worker")
     if args.comparison_warmup and not args.policies:
         p.error("Comparison warmup requires a named policy")

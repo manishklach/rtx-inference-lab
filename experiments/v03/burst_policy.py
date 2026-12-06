@@ -1,7 +1,7 @@
 """Selectable policies for simultaneous arrivals. IDs and output limits stay attached."""
 import array
 import struct
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import chain
 
 import numpy as np
@@ -27,6 +27,8 @@ class Policy:
     cublaslt: bool = False
     pad_admission: bool = False
     fine_buckets: bool = False
+    stream_frame_bytes: int = 0
+    prefix_wire: bool = False
 
 
 POLICIES = {
@@ -90,6 +92,14 @@ POLICIES = {
     "return6144": Policy(6144, True, True, True, True),
 }
 
+POLICIES["wave-forward"] = replace(POLICIES["wave-fifo"], forwarded_return=True)
+POLICIES["wave-frame4k"] = replace(POLICIES["wave-fifo"], stream_frame_bytes=4096)
+POLICIES["wave-z4k"] = replace(POLICIES["wave-frame4k"], narrow_ids=False)
+POLICIES["wave-prefix4k"] = replace(POLICIES["wave-frame4k"], prefix_wire=True)
+POLICIES["wave-prefix"] = replace(POLICIES["wave-fifo"], prefix_wire=True)
+POLICIES["wave-prefix1k"] = replace(POLICIES["wave-prefix"], stream_frame_bytes=1024)
+POLICIES["wave-prefix2k"] = replace(POLICIES["wave-prefix"], stream_frame_bytes=2048)
+
 
 def encode_events(events):
     words = array.array("I", ((e.req_id << 19) | (int(e.finished) << 18) | e.token_id
@@ -143,3 +153,27 @@ def unpack18(packet, request_type):
         requests.append(request_type(i,ids[pos:pos+length].tolist(),limit))
         pos += length
     return requests
+
+
+class PrefixWire:
+    """A connection-local dictionary, seeded only by an actual transmitted row."""
+    def __init__(self):
+        self.prefix = None
+
+    def pack(self, rows):
+        if self.prefix is not None and all(r.prompt_ids[:384] == self.prefix for r in rows):
+            if all(len(r.prompt_ids) > 384 for r in rows):
+                return b"\0" + pack18([replace(r, prompt_ids=r.prompt_ids[384:]) for r in rows])
+        packet = pack18(rows)
+        self.prefix = rows[0].prompt_ids[:384] if len(rows[0].prompt_ids) >= 384 else None
+        return packet
+
+    def unpack(self, packet, request_type):
+        if packet[:1] == b"\0":
+            if self.prefix is None:
+                raise ValueError("Prefix reference before first literal")
+            return [replace(r, prompt_ids=self.prefix + r.prompt_ids)
+                    for r in unpack18(packet[1:], request_type)]
+        rows = unpack18(packet, request_type)
+        self.prefix = rows[0].prompt_ids[:384] if len(rows[0].prompt_ids) >= 384 else None
+        return rows
