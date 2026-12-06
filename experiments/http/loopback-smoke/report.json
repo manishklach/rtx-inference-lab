@@ -1,0 +1,56 @@
+{
+  "pairs": 1,
+  "exact_pairs": 1,
+  "joint_passes": 0,
+  "control": {
+    "last_1000_tps": 238.40955344007747,
+    "ttft_ms": 30.56535986252129,
+    "gap_p99_ms": 4.289121855981648
+  },
+  "candidate": {
+    "last_1000_tps": 634.2387131402838,
+    "ttft_ms": 18.80988385528326,
+    "gap_p99_ms": 5.578671954572201
+  },
+  "trials": [
+    {
+      "exact": true,
+      "control": {
+        "last_1000_tps": 238.40955344007747,
+        "ttft_ms": 30.56535986252129,
+        "gap_p99_ms": 4.289121855981648,
+        "end_to_end_tps": 277.30358382506193
+      },
+      "candidate": {
+        "last_1000_tps": 634.2387131402838,
+        "ttft_ms": 18.80988385528326,
+        "gap_p99_ms": 5.578671954572201,
+        "end_to_end_tps": 316.1829643593712
+      }
+    }
+  ],
+  "workload": "v011",
+  "hourly_rate": 0.22,
+  "elapsed_seconds": 55.540057176025584,
+  "campaign_compute_usd": 0.0033941146052015635,
+  "http": {
+    "control": {
+      "qualified": 1,
+      "requests": 1,
+      "exact": 1,
+      "qualified_per_timed_compute_dollar": 553.9029423863385,
+      "ttft_ms": 30.56535986252129,
+      "gap_p99_ms": 4.289121855981648,
+      "end_to_end_tps": 277.30358382506193
+    },
+    "candidate": {
+      "qualified": 1,
+      "requests": 1,
+      "exact": 1,
+      "qualified_per_timed_compute_dollar": 631.5677762727885,
+      "ttft_ms": 18.80988385528326,
+      "gap_p99_ms": 5.578671954572201,
+      "end_to_end_tps": 316.1829643593712
+    }
+  }
+}

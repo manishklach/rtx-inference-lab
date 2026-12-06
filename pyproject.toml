@@ -7,8 +7,12 @@ name = "rtx-inference-lab"
 version = "0.1.0.dev0"
 description = "Replay and serve the RTX inference lab experiments"
 readme = "README.md"
+license = {file = "LICENSE"}
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24,<3"]
+
+[project.urls]
+Repository = "https://github.com/manishklach/rtx-inference-lab"
 
 [project.optional-dependencies]
 issues = ["pyarrow>=15,<25"]

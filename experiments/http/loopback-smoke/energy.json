@@ -1,0 +1,30 @@
+{
+  "summary": {
+    "candidate": {
+      "board_kwh": 0.0022204452180743218,
+      "mean_watts": 308.5636152444871,
+      "joules_per_generated_token": 0.9757815899740672
+    },
+    "control": {
+      "board_kwh": 0.002397763197926018,
+      "mean_watts": 292.3229446178237,
+      "joules_per_generated_token": 1.0537045303385821
+    }
+  },
+  "trials": [
+    {
+      "trial": "001-code-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 7993.602785067558,
+      "tokens": 8192,
+      "seconds": 25.905850172042847
+    },
+    {
+      "trial": "001-code-control.json.gz",
+      "arm": "control",
+      "joules": 8631.947512533665,
+      "tokens": 8192,
+      "seconds": 29.52880597114563
+    }
+  ]
+}

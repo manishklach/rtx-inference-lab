@@ -1,0 +1,464 @@
+{
+  "summary": {
+    "candidate": {
+      "board_kwh": 0.029764831467089834,
+      "mean_watts": 280.8675510441945,
+      "joules_per_generated_token": 0.8899192186692196
+    },
+    "control": {
+      "board_kwh": 0.03307320745683844,
+      "mean_watts": 291.667647281365,
+      "joules_per_generated_token": 0.9888341874677627
+    }
+  },
+  "trials": [
+    {
+      "trial": "001-parser-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 7889.259743283228,
+      "tokens": 8192,
+      "seconds": 25.685521125793457
+    },
+    {
+      "trial": "001-parser-control.json.gz",
+      "arm": "control",
+      "joules": 8984.158783342838,
+      "tokens": 8192,
+      "seconds": 29.497419118881226
+    },
+    {
+      "trial": "002-router-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 1972.527517284155,
+      "tokens": 2161,
+      "seconds": 6.674327611923218
+    },
+    {
+      "trial": "002-router-control.json.gz",
+      "arm": "control",
+      "joules": 1927.973896639347,
+      "tokens": 2161,
+      "seconds": 6.671793222427368
+    },
+    {
+      "trial": "003-archive-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 1893.972480990147,
+      "tokens": 2058,
+      "seconds": 6.428139925003052
+    },
+    {
+      "trial": "003-archive-control.json.gz",
+      "arm": "control",
+      "joules": 1875.679085067396,
+      "tokens": 2058,
+      "seconds": 6.40712308883667
+    },
+    {
+      "trial": "004-optics-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 2500.7016733682153,
+      "tokens": 2640,
+      "seconds": 8.347920179367065
+    },
+    {
+      "trial": "004-optics-control.json.gz",
+      "arm": "control",
+      "joules": 2484.910437386036,
+      "tokens": 2640,
+      "seconds": 8.307988405227661
+    },
+    {
+      "trial": "005-parser-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 7830.569833835407,
+      "tokens": 8192,
+      "seconds": 25.69072413444519
+    },
+    {
+      "trial": "005-parser-control.json.gz",
+      "arm": "control",
+      "joules": 8978.181200057468,
+      "tokens": 8192,
+      "seconds": 29.37140727043152
+    },
+    {
+      "trial": "006-router-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 1933.6913445263385,
+      "tokens": 2161,
+      "seconds": 6.563639163970947
+    },
+    {
+      "trial": "006-router-control.json.gz",
+      "arm": "control",
+      "joules": 1935.8472277291853,
+      "tokens": 2161,
+      "seconds": 6.554533004760742
+    },
+    {
+      "trial": "007-archive-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 1833.5970018625258,
+      "tokens": 2058,
+      "seconds": 6.241601943969727
+    },
+    {
+      "trial": "007-archive-control.json.gz",
+      "arm": "control",
+      "joules": 1883.623752334056,
+      "tokens": 2058,
+      "seconds": 6.358221769332886
+    },
+    {
+      "trial": "008-optics-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 2444.668617133217,
+      "tokens": 2640,
+      "seconds": 8.236619472503662
+    },
+    {
+      "trial": "008-optics-control.json.gz",
+      "arm": "control",
+      "joules": 2478.9558224213124,
+      "tokens": 2640,
+      "seconds": 8.234726190567017
+    },
+    {
+      "trial": "009-parser-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 7735.407958518334,
+      "tokens": 8192,
+      "seconds": 25.35483479499817
+    },
+    {
+      "trial": "009-parser-control.json.gz",
+      "arm": "control",
+      "joules": 8933.845287615062,
+      "tokens": 8192,
+      "seconds": 29.12733483314514
+    },
+    {
+      "trial": "010-router-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 1876.3781004831933,
+      "tokens": 2161,
+      "seconds": 6.626226902008057
+    },
+    {
+      "trial": "010-router-control.json.gz",
+      "arm": "control",
+      "joules": 1937.3279488956734,
+      "tokens": 2161,
+      "seconds": 6.625841379165649
+    },
+    {
+      "trial": "011-archive-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 1863.1192546567804,
+      "tokens": 2058,
+      "seconds": 6.264591932296753
+    },
+    {
+      "trial": "011-archive-control.json.gz",
+      "arm": "control",
+      "joules": 1846.821185869405,
+      "tokens": 2058,
+      "seconds": 6.266515493392944
+    },
+    {
+      "trial": "012-optics-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 2473.2278337514404,
+      "tokens": 2640,
+      "seconds": 8.339142084121704
+    },
+    {
+      "trial": "012-optics-control.json.gz",
+      "arm": "control",
+      "joules": 2473.6598152086135,
+      "tokens": 2640,
+      "seconds": 8.31201457977295
+    },
+    {
+      "trial": "013-parser-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 7814.356204230785,
+      "tokens": 8192,
+      "seconds": 25.656266689300537
+    },
+    {
+      "trial": "013-parser-control.json.gz",
+      "arm": "control",
+      "joules": 9049.065928575992,
+      "tokens": 8192,
+      "seconds": 29.587678909301758
+    },
+    {
+      "trial": "014-router-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 1975.4988381576538,
+      "tokens": 2161,
+      "seconds": 6.75228214263916
+    },
+    {
+      "trial": "014-router-control.json.gz",
+      "arm": "control",
+      "joules": 1997.8081466419098,
+      "tokens": 2161,
+      "seconds": 6.754310846328735
+    },
+    {
+      "trial": "015-archive-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 1876.5811730364114,
+      "tokens": 2058,
+      "seconds": 6.350169658660889
+    },
+    {
+      "trial": "015-archive-control.json.gz",
+      "arm": "control",
+      "joules": 1851.7051468765735,
+      "tokens": 2058,
+      "seconds": 6.443434238433838
+    },
+    {
+      "trial": "016-optics-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 2509.565931414367,
+      "tokens": 2640,
+      "seconds": 8.36205530166626
+    },
+    {
+      "trial": "016-optics-control.json.gz",
+      "arm": "control",
+      "joules": 2424.414443882704,
+      "tokens": 2640,
+      "seconds": 8.335336208343506
+    },
+    {
+      "trial": "017-parser-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 5853.568179269925,
+      "tokens": 8192,
+      "seconds": 27.99140739440918
+    },
+    {
+      "trial": "017-parser-control.json.gz",
+      "arm": "control",
+      "joules": 8912.242888483906,
+      "tokens": 8192,
+      "seconds": 29.309590101242065
+    },
+    {
+      "trial": "018-router-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 1491.8991681035588,
+      "tokens": 2161,
+      "seconds": 7.2248969078063965
+    },
+    {
+      "trial": "018-router-control.json.gz",
+      "arm": "control",
+      "joules": 1486.267382396928,
+      "tokens": 2161,
+      "seconds": 7.275163173675537
+    },
+    {
+      "trial": "019-archive-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 1427.20852055192,
+      "tokens": 2058,
+      "seconds": 6.9249866008758545
+    },
+    {
+      "trial": "019-archive-control.json.gz",
+      "arm": "control",
+      "joules": 1374.5941099482402,
+      "tokens": 2058,
+      "seconds": 6.864201307296753
+    },
+    {
+      "trial": "020-optics-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 1873.173250989914,
+      "tokens": 2640,
+      "seconds": 8.99535846710205
+    },
+    {
+      "trial": "020-optics-control.json.gz",
+      "arm": "control",
+      "joules": 1849.527243621334,
+      "tokens": 2640,
+      "seconds": 8.977654695510864
+    },
+    {
+      "trial": "021-parser-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 5871.911398175955,
+      "tokens": 8192,
+      "seconds": 28.00234889984131
+    },
+    {
+      "trial": "021-parser-control.json.gz",
+      "arm": "control",
+      "joules": 7898.420581393242,
+      "tokens": 8192,
+      "seconds": 30.46954345703125
+    },
+    {
+      "trial": "022-router-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 1952.5367272913456,
+      "tokens": 2161,
+      "seconds": 6.788571834564209
+    },
+    {
+      "trial": "022-router-control.json.gz",
+      "arm": "control",
+      "joules": 1981.6315280751628,
+      "tokens": 2161,
+      "seconds": 6.726889371871948
+    },
+    {
+      "trial": "023-archive-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 1860.277292239666,
+      "tokens": 2058,
+      "seconds": 6.296384572982788
+    },
+    {
+      "trial": "023-archive-control.json.gz",
+      "arm": "control",
+      "joules": 1863.7651026741119,
+      "tokens": 2058,
+      "seconds": 6.274826765060425
+    },
+    {
+      "trial": "024-optics-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 2317.0010620761527,
+      "tokens": 2640,
+      "seconds": 8.121076345443726
+    },
+    {
+      "trial": "024-optics-control.json.gz",
+      "arm": "control",
+      "joules": 2415.901953170172,
+      "tokens": 2640,
+      "seconds": 8.249528646469116
+    },
+    {
+      "trial": "025-parser-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 7851.533847265675,
+      "tokens": 8192,
+      "seconds": 25.642226457595825
+    },
+    {
+      "trial": "025-parser-control.json.gz",
+      "arm": "control",
+      "joules": 8865.886668695211,
+      "tokens": 8192,
+      "seconds": 29.202770471572876
+    },
+    {
+      "trial": "026-router-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 2021.4330507362697,
+      "tokens": 2161,
+      "seconds": 6.640023946762085
+    },
+    {
+      "trial": "026-router-control.json.gz",
+      "arm": "control",
+      "joules": 1981.6005422693518,
+      "tokens": 2161,
+      "seconds": 6.708745002746582
+    },
+    {
+      "trial": "027-archive-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 1892.0970989179611,
+      "tokens": 2058,
+      "seconds": 6.426006078720093
+    },
+    {
+      "trial": "027-archive-control.json.gz",
+      "arm": "control",
+      "joules": 1856.3392952769968,
+      "tokens": 2058,
+      "seconds": 6.358116149902344
+    },
+    {
+      "trial": "028-optics-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 2426.5373032789826,
+      "tokens": 2640,
+      "seconds": 8.173644304275513
+    },
+    {
+      "trial": "028-optics-control.json.gz",
+      "arm": "control",
+      "joules": 2449.108232742548,
+      "tokens": 2640,
+      "seconds": 8.233311176300049
+    },
+    {
+      "trial": "029-parser-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 7751.761425118446,
+      "tokens": 8192,
+      "seconds": 25.536057472229004
+    },
+    {
+      "trial": "029-parser-control.json.gz",
+      "arm": "control",
+      "joules": 8938.812872935534,
+      "tokens": 8192,
+      "seconds": 29.457980394363403
+    },
+    {
+      "trial": "030-router-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 1968.1533884370328,
+      "tokens": 2161,
+      "seconds": 6.625604867935181
+    },
+    {
+      "trial": "030-router-control.json.gz",
+      "arm": "control",
+      "joules": 1995.3425327634811,
+      "tokens": 2161,
+      "seconds": 6.651338815689087
+    },
+    {
+      "trial": "031-archive-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 1834.2243093555155,
+      "tokens": 2058,
+      "seconds": 6.419646978378296
+    },
+    {
+      "trial": "031-archive-control.json.gz",
+      "arm": "control",
+      "joules": 1728.462602271894,
+      "tokens": 2058,
+      "seconds": 6.412641763687134
+    },
+    {
+      "trial": "032-optics-candidate.json.gz",
+      "arm": "candidate",
+      "joules": 2336.9537531828882,
+      "tokens": 2640,
+      "seconds": 8.126321077346802
+    },
+    {
+      "trial": "032-optics-control.json.gz",
+      "arm": "control",
+      "joules": 2401.665199356691,
+      "tokens": 2640,
+      "seconds": 8.188522577285767
+    }
+  ]
+}

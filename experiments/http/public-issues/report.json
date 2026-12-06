@@ -1,0 +1,10 @@
+{
+  "requests": 32,
+  "exact": 4,
+  "qualified": 0,
+  "timed_campaign_usd": 0.002873241054444224,
+  "qualified_per_campaign_dollar": 0.0,
+  "ttft_ms": 737.6248500004294,
+  "gap_p99_ms": 0.0741795029171043,
+  "end_to_end_tps": 170.92603562707785
+}

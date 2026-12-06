@@ -1,0 +1,11 @@
+{
+  "gpu": "NVIDIA GeForce RTX 3090",
+  "cloud": "COMMUNITY",
+  "hourly_compute_usd": 0.22,
+  "started_at": "2026-12-06T15:14:22.259+00:00",
+  "delete_acknowledged_by": "2026-12-06T15:42:12+00:00",
+  "compute_seconds_estimate": 1669.741,
+  "compute_usd_estimate": 0.10203972777777778,
+  "delete_http_status": 204,
+  "readback_http_status": 404
+}

@@ -116,6 +116,10 @@ def main():
         "Regenerate the figure with plot.py and these tables with report.py from this directory. "
         "[Install, serve and reproduce](../../docs/replay-and-serve.md) · [8K remote traces](v011/) · [32 paired trials](diverse/) · [Single-command on-pod smoke](loopback-smoke/)"
     )
+    lease = read(".", "lease.json")
+    text.append(
+        f"The pod ran approximately {lease['compute_seconds_estimate']/60:.1f} minutes through termination, an estimated compute charge of ${lease['compute_usd_estimate']:.3f} at the quoted rate. This includes provisioning, validation and reference generation. Runpod acknowledged deletion and a subsequent lookup returned 404. [Lease timing](lease.json)"
+    )
     (ROOT / "README.md").write_text("\n\n".join(text) + "\n", encoding="utf8")
 
 
