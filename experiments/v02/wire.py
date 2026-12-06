@@ -70,7 +70,7 @@ def unpack_rows(data):
     return rows
 
 
-def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False, socket_transport=False, comparison_warmup=False, prefix_trial=None, concurrency=None, tls_return=False, return_copies=1, compact_burst=False, window_return=False, striped=False, mirror=False, connection_bursts=1):
+def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False, socket_transport=False, comparison_warmup=False, prefix_trial=None, concurrency=None, tls_return=False, return_copies=1, compact_burst=False, window_return=False, striped=False, mirror=False, connection_bursts=1, upload_probe=False, redundant_upload=False):
     sys.path.insert(0, "/tmp/final")
     from qwen_compact import CompactQwen
     from rtx_benchmark import random_dataset
@@ -142,6 +142,11 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
     inbox = queue.Queue()
     forward_stream = None
 
+    if redundant_upload:
+        from upload_groups import FirstCopy, HEADER as group_header
+        first_copy = FirstCopy()
+        group_lock = threading.Lock()
+
     def reader(stream):
         if any(POLICIES[name].prefix_wire for name in policies):
             from burst_policy import PrefixWire
@@ -151,6 +156,13 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
             decoder = None
         while (packet := read(stream)) is not None:
             received = time.perf_counter()
+            if redundant_upload:
+                sequence, group = group_header.unpack_from(packet)
+                with group_lock:
+                    if first_copy.accept(sequence, group):
+                        rows = unpack_rows(packet[group_header.size:])
+                        inbox.put((received, rows))
+                continue
             packed = packet[0] == 0 or packet[0] & 128
             rows = decoder.unpack(packet, Request) if decoder and packed else unpack_rows(packet)
             inbox.put((received, rows))
@@ -181,6 +193,11 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
         tls_channels = channel.accept(context, secret, return_copies)
         if window_return:
             writer = channel.WindowWriter(tls_channels[0][0])
+    if upload_probe:
+        for _ in range(4):
+            if sys.stdin.buffer.readline() != b"CLOCK\n":
+                raise RuntimeError("Missing clock probe")
+            print(time.perf_counter(), flush=True)
     stripe_count = return_copies // (2 if mirror else 1) if striped else 1
     frame_number = 0
     tcp_samples = []
@@ -273,6 +290,8 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
                 if concurrency:
                     stats["emission_steps"] = emission_steps
                     stats["request_arrivals"] = request_arrivals
+                    if upload_probe:
+                        stats["worker_clock_origin"] = start
                 if tls_return:
                     stats["tcp_unacked_rtt_us_cwnd_retrans"] = tcp_samples
                 if window_return:
@@ -355,6 +374,8 @@ def client(args):
         + (f" --tls-return --return-copies {args.return_copies}" if args.tls_port else "")
         + (" --window-return" if args.window_return else "")
         + (f" --connection-bursts {args.connection_bursts}" if args.connection_bursts > 1 else "")
+        + (" --upload-probe" if args.upload_probe else "")
+        + (" --redundant-upload" if args.redundant_upload else "")
         + (" --mirror" if args.mirror else "")
         + (" --striped" if args.striped else "")
         + (" --compact-burst" if args.compact_burst else "")
@@ -433,6 +454,19 @@ def client(args):
             ca, secret = line.split()[2:]
             for _ in range(args.return_copies):
                 tls_channels.append(channel.connect(args.host.rsplit("@",1)[-1], args.tls_port, ca, secret))
+        if args.upload_probe:
+            offsets = []
+            for _ in range(4):
+                before = clock()
+                proc.stdin.write(b"CLOCK\n")
+                proc.stdin.flush()
+                worker_time = float(proc.stdout.readline())
+                after = clock()
+                offsets.append((worker_time-after, worker_time-before))
+            offset_low = max(pair[0] for pair in offsets)
+            offset_high = min(pair[1] for pair in offsets)
+            if offset_low > offset_high:
+                raise ValueError("Worker clock offsets disagree")
         previous_last = None
         for trial in range(args.repeats):
             if trial and args.connection_bursts > 1:
@@ -478,7 +512,17 @@ def client(args):
 
                 schedule(args.concurrency, 0.0)
 
+            if args.redundant_upload:
+                from burst_policy import pack_shared_group
+                sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "upload"))
+                from upload_groups import packets
+                groups = packets(upload_rows, trial, pack_shared_group)
+
             def upload(lane, stream):
+                if args.redundant_upload:
+                    send(stream, groups[lane])
+                    send(stream, groups[(lane+1) % 4])
+                    return
                 if args.sharded_upload:
                     from burst_policy import pack_shared_group
                     size = (len(rows)+len(streams)-1)//len(streams)
@@ -576,6 +620,16 @@ def client(args):
                 result["connection_burst"] = trial + 1
                 result["idle_since_last_token_s"] = None if previous_last is None else start - previous_last
                 previous_last = start + elapsed
+            if args.upload_probe:
+                stats = result["cache_stats"]
+                arrivals = list(stats["request_arrivals"].values())
+                last_worker = stats["worker_clock_origin"] + max(arrivals)
+                result["worker_upload_spread_ms"] = 1000*(max(arrivals)-min(arrivals))
+                result["submit_to_last_upload_ms_bounds"] = [
+                    max(result["worker_upload_spread_ms"], 1000*(last_worker-offset_high-start)),
+                    1000*(last_worker-offset_low-start)]
+                result["redundant_upload"] = args.redundant_upload
+                result["clock_probe_offsets_s"] = offsets
             if args.compact_burst:
                 result["compact_burst"] = True
             if args.tls_port:
@@ -641,6 +695,8 @@ if __name__ == "__main__":
     p.add_argument("--serve", action="store_true")
     p.add_argument("--concurrency", type=int, choices=range(1,101), metavar="1..100")
     p.add_argument("--connection-bursts", type=int, default=1)
+    p.add_argument("--upload-probe", action="store_true")
+    p.add_argument("--redundant-upload", action="store_true")
     p.add_argument("--mirror", action="store_true", help="Duplicate each stripe on a second connection")
     p.add_argument("--striped", action="store_true")
     p.add_argument("--sharded-upload", action="store_true")
@@ -680,6 +736,9 @@ if __name__ == "__main__":
             (args.concurrency != 100 or not (args.tls_port or args.tls_return) or
              not args.mirror or not args.striped or args.policies != ["wave-prefix"])):
         p.error("Connection reuse requires the striped mirrored C=100 wave-prefix trial")
+    if (args.upload_probe and args.connection_bursts < 2) or (args.redundant_upload and
+            (not args.upload_probe or not (args.sharded_upload or args.serve))):
+        p.error("Upload probes require warm bursts; redundant upload requires sharded prompts")
     if args.mirror and (not args.striped or args.return_copies % 2):
         p.error("Mirroring requires even striped channel count")
     if args.striped and (args.return_copies < 2 or not (args.tls_port or args.tls_return)):
@@ -703,6 +762,6 @@ if __name__ == "__main__":
             or args.socket_transport):
         p.error("External comparison requires --policies wire --lanes 4 --group 4 and standard transport")
     if args.serve:
-        serve(args.capacity, args.budget, args.lanes, args.bucket_step, args.policies, args.profile_steps, args.socket_transport, args.comparison_warmup, args.prefix_trial, args.concurrency, args.tls_return, args.return_copies, args.compact_burst, args.window_return, args.striped, args.mirror, args.connection_bursts)
+        serve(args.capacity, args.budget, args.lanes, args.bucket_step, args.policies, args.profile_steps, args.socket_transport, args.comparison_warmup, args.prefix_trial, args.concurrency, args.tls_return, args.return_copies, args.compact_burst, args.window_return, args.striped, args.mirror, args.connection_bursts, args.upload_probe, args.redundant_upload)
     else:
         client(args)

@@ -17,6 +17,8 @@ The scheduling experiments use a 50,530-input-token burst. The cache experiment 
 
 On one RTX 3090, six remote connection sets carried three primed bursts each. Reuse delivered **3,676 tok/s** and a **40 ms p99 inter-token gap** across bursts, with **644 ms median TTFT** and **683 ms p99 TTFT**. These are medians of per-burst measurements. **Two of twelve** reused bursts and **zero of six** fresh bursts met all four targets simultaneously. [Per-burst graph, profiles of the two v0.8 misses, and reproduction steps](experiments/v09/README.md)
 
+Sending each prompt group on two upload lanes brought all 100 prompts into a 21 ms worker window in every warm burst. All twelve exceeded 3,500 tok/s. Five also met the gap and both TTFT targets, matching the control's five joint passes. [Late-upload experiment, graphs and timing boundaries](experiments/upload/README.md)
+
 ## v0.8.0 · Where does the stream pause?
 
 On the same RTX 3090, the remote SSH client saw a **193 ms** p99 inter-token gap while the worker emitted tokens **13 ms** apart at p99. Four paired bursts tested a new prompt upload format and a striped TLS return. The remote client gap fell to **46 ms**, throughput moved from **3,728 to 3,655 tok/s**, and median time to first token (TTFT) fell from **739 to 700 ms**. These are medians across bursts.
