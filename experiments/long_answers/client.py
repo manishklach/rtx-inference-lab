@@ -16,13 +16,20 @@ def main():
     parser.add_argument("--known-hosts",required=True)
     parser.add_argument("--model",choices=["inkling","qwen"],required=True)
     parser.add_argument("--repeats",type=int,default=2)
+    parser.add_argument("--prompt",choices=["svg","prose","code"])
+    parser.add_argument("--fused-decode",action="store_true")
+    parser.add_argument("--output",type=Path)
     args=parser.parse_args()
+    if args.fused_decode and (args.model != "qwen" or not args.output):
+        parser.error("--fused-decode needs --model qwen and a separate --output directory")
     prompts=json.loads((HERE/"prompts.json").read_text(encoding="utf-8"))
-    folder=HERE/"results"/args.model
+    if args.prompt:
+        prompts={args.prompt: prompts[args.prompt]}
+    folder=args.output or HERE/"results"/args.model
     folder.mkdir(parents=True,exist_ok=True)
     with subprocess.Popen(["ssh","-T","-o","BatchMode=yes","-o","StrictHostKeyChecking=accept-new","-o",
             "UserKnownHostsFile="+args.known_hosts,"-i",args.key,"-p",args.port,args.host,
-            "cd /tmp/long && HF_HUB_OFFLINE=1 /tmp/final/.venv/bin/python -u worker.py "+args.model],
+            "cd /tmp/long && HF_HUB_OFFLINE=1 /tmp/final/.venv/bin/python -u worker.py "+args.model+(" --fused-decode" if args.fused_decode else "")],
             stdin=subprocess.PIPE,stdout=subprocess.PIPE) as proc:
         try:
             while True:

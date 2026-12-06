@@ -15,12 +15,14 @@ def post(path, data):
     return urllib.request.urlopen(urllib.request.Request(BASE+path, json.dumps(data).encode(),
                                  {"Content-Type":"application/json"}), timeout=180)
 
-def setup_qwen():
+def setup_qwen(fused_decode=False):
     from transformers import AutoTokenizer
     from qwen_compact import CompactQwen
     from rtx_benchmark import Request
     tokenizer = AutoTokenizer.from_pretrained(MODEL, revision=REV, local_files_only=True)
-    engine = CompactQwen(capacity=1, context=10240, prefill_budget=10240, fused=True)
+    engine = CompactQwen(capacity=1, context=10240, prefill_budget=10240, fused=True,
+                         capture_fused_decode=fused_decode)
+    engine.decode_fusion = fused_decode
     engine.single_upload = engine.fast_store = engine.fuse_updates = engine.tail_projection = True
     def run(msg, limit, send):
         prompt = tokenizer.apply_chat_template([{"role":"user","content":msg}], tokenize=True,
@@ -71,7 +73,7 @@ def inkling(msg, limit, send):
     raise RuntimeError("No terminal completion")
 
 def main():
-    run = setup_qwen() if sys.argv[1]=="qwen" else inkling
+    run = setup_qwen("--fused-decode" in sys.argv[2:]) if sys.argv[1]=="qwen" else inkling
     run("Write a greeting in one sentence.",8,lambda ids:None)
     emit({"ready":True})
     for line in sys.stdin:
