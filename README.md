@@ -39,6 +39,10 @@ The warm-burst graph shows why throughput alone was insufficient. Each point rep
 
 ![Warm RTX 3090 bursts showing throughput, token gaps and both first-token latency percentiles](experiments/v10/warm-delivery.png)
 
+## Does suffix verification generalize?
+
+The v0.12 experiment compares the scalar and suffix decoders on new code and prose prompts. It checks all generated IDs and the decoded text, measures how repetitive the actual output was, and scores client throughput and both latency gates in each matched pair. Natural answers, fixed-length continuations, and earlier activation have separate results. [RTX 3090 paired trials and traces](experiments/v12/README.md)
+
 ## Qwen at 8K on RTX 3090
 
 On one RTX 3090, Qwen3-0.6B delivered **646.4 client tok/s over the final 1,000 tokens** of the 8,192-token code answer, up from 242.0 with the original decoder. All four candidate runs exceeded 300 tok/s and matched every reference token ID and the decoded text.
