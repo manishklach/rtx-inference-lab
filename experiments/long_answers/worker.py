@@ -15,13 +15,13 @@ def post(path, data):
     return urllib.request.urlopen(urllib.request.Request(BASE+path, json.dumps(data).encode(),
                                  {"Content-Type":"application/json"}), timeout=180)
 
-def setup_qwen(fused_decode=False, decode_splits=0, suffix_width=0):
+def setup_qwen(fused_decode=False, decode_splits=0, suffix_width=0, fixed_length=False, suffix_start=6800):
     from transformers import AutoTokenizer
     from qwen_compact import CompactQwen
     from rtx_benchmark import Request
     tokenizer = AutoTokenizer.from_pretrained(MODEL, revision=REV, local_files_only=True)
     engine = CompactQwen(capacity=1, context=10240, prefill_budget=10240, fused=True,
-                         capture_fused_decode=fused_decode, decode_splits=decode_splits)
+                         capture_fused_decode=fused_decode, decode_splits=decode_splits, suppress_eos=fixed_length)
     engine.decode_fusion = fused_decode
     engine.single_upload = engine.fast_store = engine.fuse_updates = engine.tail_projection = True
     verifier = None
@@ -29,7 +29,7 @@ def setup_qwen(fused_decode=False, decode_splits=0, suffix_width=0):
         from suffix_verify import SuffixVerifier
         import torch
         with torch.inference_mode():
-            verifier = SuffixVerifier(engine, width=suffix_width)
+            verifier = SuffixVerifier(engine, width=suffix_width, start=suffix_start)
     def run(msg, limit, send):
         prompt = tokenizer.apply_chat_template([{"role":"user","content":msg}], tokenize=True,
                      add_generation_prompt=True, enable_thinking=False)
@@ -92,8 +92,10 @@ def main():
     parser.add_argument("--fused-decode", action="store_true")
     parser.add_argument("--decode-splits", type=int, default=0)
     parser.add_argument("--suffix-width", type=int, default=0)
+    parser.add_argument("--suffix-start", type=int, default=6800)
+    parser.add_argument("--fixed-length", action="store_true")
     args = parser.parse_args()
-    run = setup_qwen(args.fused_decode, args.decode_splits, args.suffix_width) if args.model == "qwen" else inkling
+    run = setup_qwen(args.fused_decode, args.decode_splits, args.suffix_width, args.fixed_length, args.suffix_start) if args.model == "qwen" else inkling
     run("Write a greeting in one sentence.",8,lambda ids:None)
     emit({"ready":True})
     for line in sys.stdin:

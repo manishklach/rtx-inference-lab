@@ -25,7 +25,7 @@ class CompactQwen:
 
     @torch.inference_mode()
     def __init__(
-        self, capacity=64, context=1280, prefill_budget=2048, fused=False, bucket_step=0, capture_fused_decode=False, fine_buckets=False, decode_splits=0
+        self, capacity=64, context=1280, prefill_budget=2048, fused=False, bucket_step=0, capture_fused_decode=False, fine_buckets=False, decode_splits=0, suppress_eos=False
     ):
         if min(capacity, context, prefill_budget) < 1:
             raise ValueError("Capacity, context and prefill budget must be positive")
@@ -53,6 +53,7 @@ class CompactQwen:
         )
         self.core, self.head = lm.model, lm.lm_head
         self.eos = set(lm.generation_config.eos_token_id)
+        self.suppressed_ids = tuple(sorted(self.eos)) if suppress_eos else ()
         self.context, self.budget = context, prefill_budget
         self.waiting, self.live = deque(), []
         self.free = list(reversed(range(capacity)))
@@ -204,7 +205,10 @@ class CompactQwen:
                 hidden = hidden + update
         if cu is not None and not self.tail_projection:
             hidden = hidden[last]
-        return self.head(self.core.norm(hidden)).argmax(-1)
+        logits = self.head(self.core.norm(hidden))
+        for token_id in self.suppressed_ids:
+            logits[..., token_id] = -torch.inf
+        return logits.argmax(-1)
 
     def add_request(self, req):
         if (

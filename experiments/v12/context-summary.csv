@@ -1,0 +1,3 @@
+mode,prompt,pairs,exact,verifier_used,above_300,ttft_pass,gap_pass,joint,control_tokens,control_tail_repeat_pct,control_tail_tps,control_ttft_ms,control_p99_ms,control_calls,suffix_tokens,suffix_tail_repeat_pct,suffix_tail_tps,suffix_ttft_ms,suffix_p99_ms,suffix_calls
+context,code,2,0,2,2,2,2,0,2932.0,99.8,242.42769803648875,1297.25524999958,36.8200950011669,0.0,3072.0,100.0,763.6968286206117,1092.7836000046227,32.72191499490887,692.0
+context,prose,2,0,2,0,1,1,0,522.0,46.52509652509653,,2050.2271500008646,26.03930000477702,0.0,504.0,46.6,,939.5708500087494,29.761943999474184,58.0

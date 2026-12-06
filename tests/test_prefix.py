@@ -63,6 +63,7 @@ class PrefixTests(unittest.TestCase):
         lm = Qwen3ForCausalLM(cfg).eval()
         e = CompactQwen.__new__(CompactQwen)
         e.decode_splits = 0
+        e.suppressed_ids = ()
         e.core,e.head,e.d = lm.model,lm.lm_head,8
         e.widths = [16,16,16]
         e.qkv = [torch.cat([a.weight for a in (b.self_attn.q_proj,b.self_attn.k_proj,
