@@ -21,6 +21,34 @@ class FixtureDecoder:
 
 
 class PackagedLabTests(unittest.TestCase):
+    def test_failed_decode_releases_single_slot(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from rtx_lab.gpu import Decoder
+
+        decoder = Decoder.__new__(Decoder)
+        decoder.engine = SimpleNamespace(
+            waiting=[1], live=[2], free=[], just_prefilled=True
+        )
+        decoder._generate = Mock(side_effect=RuntimeError("interrupted"))
+        with self.assertRaises(RuntimeError):
+            decoder.generate([], 8, False, None)
+        self.assertEqual(decoder.engine.free, [0])
+        self.assertFalse(
+            decoder.engine.waiting
+            or decoder.engine.live
+            or decoder.engine.just_prefilled
+        )
+
+    def test_power_window_interpolation(self):
+        import numpy as np
+        from rtx_lab.energy import energy
+
+        samples = np.array([[10.0, 11.0, 12.0], [100.0, 200.0, 300.0]])
+        self.assertEqual(energy(samples, 10.5, 11.5), 200.0)
+        with self.assertRaises(ValueError):
+            energy(samples, 9.0, 11.0)
+
     def test_archived_pairs(self):
         result = replay()
         self.assertEqual(

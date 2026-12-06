@@ -39,6 +39,18 @@ class Decoder:
         return ids
 
     def generate(self, prompt, limit, use_suffix, emit):
+        try:
+            return self._generate(prompt, limit, use_suffix, emit)
+        except BaseException:
+            # A failed request may still own the only KV slot. The next prefill
+            # overwrites it and masks positions beyond the new prompt length.
+            self.engine.waiting.clear()
+            self.engine.live.clear()
+            self.engine.free[:] = [0]
+            self.engine.just_prefilled = False
+            raise
+
+    def _generate(self, prompt, limit, use_suffix, emit):
         from tokenizers.decoders import DecodeStream
         from rtx_benchmark import Request
 

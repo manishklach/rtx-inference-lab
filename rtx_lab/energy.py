@@ -55,7 +55,7 @@ def run(folder, power):
     if not rows:
         raise ValueError("No HTTP traces found")
     result = {}
-    for arm in ("control", "candidate"):
+    for arm in sorted({r["arm"] for r in rows}):
         group = [r for r in rows if r["arm"] == arm]
         joules = sum(r["joules"] for r in group)
         result[arm] = dict(

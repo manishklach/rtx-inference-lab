@@ -60,3 +60,23 @@ TZ=UTC nvidia-smi --query-gpu=timestamp,power.draw --format=csv,noheader,nounits
 ~~~
 
 Copy the readings to the client and run `rtx-lab energy --power power.csv --results runs/remote-diverse`. The command integrates watts over each server decode window using interpolated endpoints and reports joules, kWh, average board watts and joules per generated token. Host and facility energy require separate instruments.
+## Public issue workload
+
+The independent implementation check uses 32 public SWE-bench Lite test-set problem statements. It selects entries from Matplotlib, SymPy and scikit-learn with at most 4,000 characters, sorts by the SHA-256 of the instance ID and takes the first 32. Each request asks for a diagnosis and a regression test, up to 256 generated tokens. Only the issue description enters the prompt. There is no repository checkout, generated patch execution or SWE-bench resolution score. [Dataset card](https://huggingface.co/datasets/princeton-nlp/SWE-bench_Lite)
+
+From the CPU client, prepare the pinned inputs and collect scalar HTTP traces:
+
+~~~sh
+python -m pip install '.[issues]'
+python -m rtx_lab.issues prepare --output prompts.json
+python -m rtx_lab.issues bench --prompts prompts.json --url http://127.0.0.1:8000 --hourly-rate 0.22 --output runs/issues
+~~~
+
+The reference command runs on the GPU in the serving environment. Give it the same prompts.json and return reference.gz to the CPU client for analysis:
+
+~~~sh
+python -m rtx_lab.issues reference --prompts prompts.json --output reference.gz
+python -m rtx_lab.issues analyze --results runs/issues --reference reference.gz
+~~~
+
+The reference uses Hugging Face Transformers greedy generation with BF16 weights and SDPA on the same checkpoint. Exactness requires all generated IDs, decoded UTF-8 text and finish reason to match. First differing positions are one-based. The public-issue qualification denominator uses the entire timed issue campaign at the specified hourly rate.

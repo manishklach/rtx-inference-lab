@@ -4,7 +4,8 @@ import asyncio
 import json
 import time
 import uuid
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import CancelledError, ThreadPoolExecutor
+from threading import Event
 from contextlib import asynccontextmanager
 from typing import Literal
 
@@ -125,8 +126,11 @@ def create_app(factory, enable_suffix=False):
 
         async def events():
             queue = asyncio.Queue()
+            disconnected = Event()
 
             def publish(value):
+                if disconnected.is_set():
+                    raise CancelledError()
                 loop.call_soon_threadsafe(queue.put_nowait, value)
 
             def producer():
@@ -134,6 +138,8 @@ def create_app(factory, enable_suffix=False):
                     start = time.time()
                     result = generate(lambda token, s: publish(("token", (token, s))))
                     publish(("done", (*result, start, time.time())))
+                except CancelledError:
+                    return
                 except Exception as exc:
                     publish(("error", str(exc)))
 
@@ -174,7 +180,7 @@ def create_app(factory, enable_suffix=False):
                     yield frame(choice(delta))
                 yield "data: [DONE]\n\n"
             finally:
-                # Cancel a queued job. An active decode completes on the serial worker.
+                disconnected.set()
                 future.cancel()
 
         return StreamingResponse(

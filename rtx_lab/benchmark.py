@@ -16,12 +16,12 @@ from .gpu import MODEL, SUFFIX
 from .replay import ROOT, summarize
 
 
-def request(conn, route, model, prompt):
+def request(conn, route, model, prompt, limit=8192):
     body = json.dumps(
         dict(
             model=model,
             messages=[dict(role="user", content=prompt)],
-            max_tokens=8192,
+            max_tokens=limit,
             temperature=0,
             stream=True,
             stream_options=dict(include_usage=True, token_ids=True),
