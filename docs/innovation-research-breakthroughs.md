@@ -97,3 +97,28 @@ The seven redundant misses split into **three that missed only TTFT, two that mi
 The 100 ms scheduler window begins at the first worker arrival. Estimated from client submission, the last upload exceeded 100 ms in eleven redundant bursts. In the twelfth, the clock bounds spanned 84–217 ms.
 
 ![Clock bounds for submission to last prompt arrival in each warm burst](../experiments/upload/one-way-arrival.png)
+
+## Single-stream long answers on RTX 3090
+
+On one RTX 3090, Qwen3-0.6B delivered **285–318 end-to-end tok/s** for a single request. Inkling 2 Mini delivered **104–106 tok/s** and produced a longer article. Both engines received the same three prompts twice with an 8,192-token cap. The client measured time from submission to the last answer token, including the wait for the first token.
+
+Each row gives the median of two runs on one network path. Decode speed starts at the first token. End-to-end speed includes TTFT. The p99 gap is calculated within each answer before summarizing the two runs. Qwen used our fused BF16 decoder. Inkling used the UD-Q3_K_XL checkpoint with llama.cpp. Both used greedy decoding with thinking, speculative decoding and cross-request cache reuse disabled.
+
+| Engine | Prompt | Output tokens | Decode tok/s | End-to-end tok/s | TTFT ms | p99 gap ms |
+|---|---|---:|---:|---:|---:|---:|
+| Qwen | SVG | 1,127 | 337.3 | 311.8 | 277 | 23.7 |
+| Inkling | SVG | 4,866 | 107.3 | 105.9 | 597 | 52.4 |
+| Qwen | Prose | 1,091 | 348.2 | 317.9 | 301 | 25.1 |
+| Inkling | Prose | 8,192 | 105.3 | 104.3 | 790 | 69.2 |
+| Qwen | Code | 8,192 | 288.3 | 284.9 | 346 | 31.0 |
+| Inkling | Code | 3,329 | 107.5 | 105.4 | 639 | 73.0 |
+
+Across the two repeats, Qwen code averaged 333 tok/s in the first 1,000 tokens and 248 in tokens 7,001–8,000. Inkling prose averaged 110 and 103 tok/s in those windows. These were the only two cases to reach 8K. The models used different tokenizers, weights and runtimes, so the comparison describes the deployed systems.
+
+Qwen returned 972 words for the 5,000-word prose request. Inkling reached the cap with 5,155 whitespace-delimited words. On code, Qwen hit the cap inside a string literal. Inkling stopped naturally with Python that passed a syntax check. Both SVG outputs parsed as XML. Visual fidelity, prose quality and program behavior were unscored.
+
+![Single-stream decode speed per 1,000 output tokens](../experiments/long_answers/decode-by-segment.png)
+
+![Remote client TTFT and p99 inter-token gap](../experiments/long_answers/client-latency.png)
+
+[Per-request measurements and generated answers](../experiments/long_answers/README.md)
