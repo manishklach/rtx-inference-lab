@@ -36,11 +36,14 @@ def measure(trace):
 def main():
     import argparse
     parser=argparse.ArgumentParser()
-    parser.add_argument("--early", action="store_true", help="Score the secondary natural-EOS diagnostic")
+    mode_flags=parser.add_mutually_exclusive_group()
+    mode_flags.add_argument("--context", action="store_true", help="Score the long-input diagnostic")
+    mode_flags.add_argument("--early", action="store_true", help="Score the secondary natural-EOS diagnostic")
     args=parser.parse_args()
-    modes=("early",) if args.early else ("natural","fixed")
-    prefix="early-" if args.early else ""
-    prompts = json.loads((HERE/("early-prompts.json" if args.early else "prompts.json")).read_text())
+    diagnostic="early" if args.early else "context" if args.context else None
+    modes=(diagnostic,) if diagnostic else ("natural","fixed")
+    prefix=diagnostic+"-" if diagnostic else ""
+    prompts = json.loads((HERE/(prefix+"prompts.json")).read_text())
     rows = []
     for mode in modes:
         for block in ("A","B"):
@@ -54,7 +57,7 @@ def main():
                     assert bool(d.get("eos_suppressed")) == (mode=="fixed")
                 assert control["decoder_options"]["suffix_width"] == 0
                 assert candidate["decoder_options"]["suffix_width"] == 4
-                assert candidate["decoder_options"].get("suffix_start",6800) == (256 if mode=="early" else 6800)
+                assert candidate["decoder_options"].get("suffix_start",6800) == (256 if diagnostic else 6800)
                 a, base = measure(control)
                 b, test = measure(candidate)
                 diff = next((i for i,(x,y) in enumerate(zip(a,b),1) if x!=y),None)
@@ -63,11 +66,15 @@ def main():
                 exact = a==b and control["text"]==candidate["text"] and base["finish"]==test["finish"]
                 if mode=="fixed" and (len(a)!=8192 or len(b)!=8192):
                     raise ValueError("Incomplete fixed-length trial")
+                if test["calls"] == 0 and test["verified_tokens"]:
+                    raise ValueError("Verifier reported tokens without calls")
                 joint = (test["calls"]>0 and exact and test["tail_tps"] is not None
                          and test["tail_tps"]>300 and test["ttft_ms"]<=base["ttft_ms"]
                          and test["p99_ms"]<=base["p99_ms"])
                 row=dict(mode=mode,block=block,prompt=name,exact=exact,first_different_id=diff,
-                         verified_joint_pass=joint)
+                         verified_joint_pass=joint,
+                         mean_tokens_per_verify=(test["verified_tokens"]/test["calls"]
+                                                 if test["calls"] else None))
                 for arm, metrics in [("control",base),("suffix",test)]:
                     row.update({f"{arm}_{k}":v for k,v in metrics.items()})
                 rows.append(row)
@@ -115,7 +122,7 @@ def plot(rows, names, modes, prefix):
                 ax.plot(x,y,color="0.65",lw=0.8)
                 ax.scatter(x[0],y[0],color="#385e9c",s=20,label="Control" if center<0 else None)
                 ax.scatter(x[1],y[1],color="#b45627",marker="^",s=26,label="Suffix" if center<0 else None)
-            ax.set(xticks=range(len(names)),xticklabels=names,title=title,ylabel={"natural":"Natural EOS","fixed":"Fixed 8K","early":"Early activation"}[mode])
+            ax.set(xticks=range(len(names)),xticklabels=names,title=title,ylabel={"natural":"Natural EOS","fixed":"Fixed 8K","early":"Early activation","context":"Long input"}[mode])
             if metric=="tail_tps":
                 ax.axhline(300,color="0.3",ls="--",lw=1)
             if ax.get_legend_handles_labels()[0]:

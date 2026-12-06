@@ -21,10 +21,13 @@ def main():
     parser.add_argument("--decode-splits",type=int,choices=range(1,129),metavar="1..128")
     parser.add_argument("--fused-decode",action="store_true")
     parser.add_argument("--output",type=Path)
+    parser.add_argument("--max-tokens",type=int,default=8192)
     parser.add_argument("--prompt-file",type=Path)
     parser.add_argument("--suffix-start",type=int,default=6800)
     parser.add_argument("--fixed-length",action="store_true")
     args=parser.parse_args()
+    if not 1 <= args.max_tokens <= 8192 or (args.max_tokens!=8192 and not args.output):
+        parser.error("Use a 1..8192 token cap and a separate directory for a custom cap")
     if args.suffix_start != 6800 and (not args.suffix_width or args.suffix_start < 5):
         parser.error("Custom activation requires --suffix-width and a start of at least 5")
     if (args.prompt_file or args.fixed_length) and not args.output:
@@ -58,7 +61,7 @@ def main():
                     path=folder/f"{kind}-{rep}.json"
                     if path.exists():
                         continue
-                    payload=(json.dumps({"prompt":prompts[kind],"limit":8192})+"\n").encode()
+                    payload=(json.dumps({"prompt":prompts[kind],"limit":args.max_tokens})+"\n").encode()
                     start=time.perf_counter()
                     proc.stdin.write(payload)
                     proc.stdin.flush()
@@ -73,9 +76,9 @@ def main():
                             break
                         chunks.append([now,e["worker_s"],e["ids"]])
                     n=sum(len(c[2]) for c in chunks)
-                    if not (n==e["done"]["output_tokens"] and 0<n<=8192):
+                    if not (n==e["done"]["output_tokens"] and 0<n<=args.max_tokens):
                         raise ValueError("Invalid output length")
-                    result=dict(model=args.model,prompt=kind,repeat=rep,cap=8192,chunks=chunks,
+                    result=dict(model=args.model,prompt=kind,repeat=rep,cap=args.max_tokens,chunks=chunks,
                                 prompt_sha256=hashlib.sha256(prompts[kind].encode()).hexdigest(),
                                 completion_receipt_s=now,**e["done"])
                     if args.fixed_length:
