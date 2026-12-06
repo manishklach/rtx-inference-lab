@@ -48,6 +48,9 @@ def pack_rows(rows):
 def unpack_rows(data):
     from rtx_benchmark import Request
 
+    if data[0] == 127:
+        from burst_policy import unpack_shared_group
+        return unpack_shared_group(data, Request)
     if data[0] & 128:
         from burst_policy import unpack18
         return unpack18(data, Request)
@@ -67,7 +70,7 @@ def unpack_rows(data):
     return rows
 
 
-def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False, socket_transport=False, comparison_warmup=False, prefix_trial=None, concurrency=None):
+def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False, socket_transport=False, comparison_warmup=False, prefix_trial=None, concurrency=None, tls_return=False, return_copies=1, compact_burst=False, window_return=False, striped=False, mirror=False):
     sys.path.insert(0, "/tmp/final")
     from qwen_compact import CompactQwen
     from rtx_benchmark import random_dataset
@@ -157,7 +160,12 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             listener.listen(lanes)
-            print("READY", listener.getsockname()[1], flush=True)
+            if tls_return:
+                import tls_return as channel
+                context, ca, secret = channel.credentials()
+                print("READY", listener.getsockname()[1], ca, secret, flush=True)
+            else:
+                print("READY", listener.getsockname()[1], flush=True)
             for lane in range(lanes):
                 conn, _ = listener.accept()
                 if lane == 0 and (policies or socket_transport):
@@ -166,6 +174,13 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
                 stream = conn.makefile("rb")
                 conn.sendall(b"R")
                 threading.Thread(target=reader, args=(stream,), daemon=True).start()
+    if tls_return:
+        tls_channels = channel.accept(context, secret, return_copies)
+        if window_return:
+            writer = channel.WindowWriter(tls_channels[0][0])
+    stripe_count = return_copies // (2 if mirror else 1) if striped else 1
+    frame_number = 0
+    tcp_samples = []
     request_arrivals = {}
     def admit(rows, received):
         for req in rows:
@@ -217,13 +232,26 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
         first_step = False
         forwarded = policies and POLICIES[policies[trial]].forwarded_return
         output = forward_stream if forwarded or socket_transport else sys.stdout.buffer
-        packet = (encode_events(events) if forwarded else
+        if tls_return:
+            lane = frame_number % stripe_count
+            output = tls_channels[lane][1]
+        packet = (encode_events(events) if forwarded or compact_burst or window_return or striped else
                   b"E" + b"".join(EVENT.pack(e.req_id, e.token_id, e.finished) for e in events))
         if pad_event or (policy and policy.stream_frame_bytes):
             packet = (b'P' + bytes([len(events)]) + packet[1:]).ljust(policy.stream_frame_bytes or 3072, b'\0')
+        if tls_return:
+            info = tls_channels[lane][0].getsockopt(socket.IPPROTO_TCP, socket.TCP_INFO, 104)
+            tcp_samples.append(tuple(struct.unpack_from("=I", info, off)[0] for off in (24,68,80,100)))
         if concurrency:
             emission_steps.append((time.perf_counter() - start, [e.req_id for e in events]))
-        send(output,packet)
+        if window_return:
+            writer.send(packet, tcp_samples[-1], force=finished + sum(e.finished for e in events) == 100)
+        else:
+            send(output,packet)
+        frame_number += 1
+        if tls_return:
+            for _, stream in tls_channels[lane+stripe_count::stripe_count]:
+                send(stream, packet)
         if profile_steps:
             if prefix_trial:
                 emission_steps.append((computed - start, [e.req_id for e in events]))
@@ -242,13 +270,21 @@ def serve(capacity, budget, lanes, bucket_step, policies=(), profile_steps=False
                 if concurrency:
                     stats["emission_steps"] = emission_steps
                     stats["request_arrivals"] = request_arrivals
+                if tls_return:
+                    stats["tcp_unacked_rtt_us_cwnd_retrans"] = tcp_samples
+                if window_return:
+                    stats["return_flushes"] = [(ts-start,n) for ts,n in writer.flushes]
                 extra = json.dumps(stats).encode()
-            send(
-                output,
+            trailer = (
                 b"T"
                 + struct.pack("<dd", received - start, time.perf_counter() - start)
-                + (json.dumps([steps, first_token_times]).encode() if profile_steps and not prefix_trial else extra),
+                + (json.dumps([steps, first_token_times]).encode() if profile_steps and not prefix_trial else extra)
             )
+            if tls_return:
+                for _, stream in tls_channels:
+                    send(stream, trailer)
+            else:
+                send(output, trailer)
             finished, start = 0, None
             steps.clear()
             first_token_times.clear()
@@ -298,6 +334,11 @@ def client(args):
         + (" --prefix-trial " + args.prefix_trial if args.prefix_trial else "")
         + (" --comparison-warmup" if args.comparison_warmup else "")
         + (f" --concurrency {args.concurrency}" if args.concurrency else "")
+        + (f" --tls-return --return-copies {args.return_copies}" if args.tls_port else "")
+        + (" --window-return" if args.window_return else "")
+        + (" --mirror" if args.mirror else "")
+        + (" --striped" if args.striped else "")
+        + (" --compact-burst" if args.compact_burst else "")
         + (" --profile-steps" if args.profile_steps else "")
         + (" --policies " + ",".join(args.policies) if args.policies else "")
         + (" 2>/tmp/wire-pty.log" if args.interactive_return else ""),
@@ -319,6 +360,8 @@ def client(args):
     success = False
     tunnel = None
     sockets = []
+    tls_channels = []
+    race = None
     try:
         for line in proc.stdout:
             if line.split()[:1] == [b"READY"]:
@@ -365,6 +408,15 @@ def client(args):
                     raise RuntimeError("SSH forwarding unavailable")
             if not args.socket_transport:
                 streams = [link.stdin for link in links]
+        if args.tls_port:
+            sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"v08"))
+            import tls_return as channel
+            ca, secret = line.split()[2:]
+            for _ in range(args.return_copies):
+                tls_channels.append(channel.connect(args.host.rsplit("@",1)[-1], args.tls_port, ca, secret))
+            if len(tls_channels) > 1:
+                race = channel.first_frames([s for _, s in tls_channels], read,
+                    len(tls_channels)//(2 if args.mirror else 1) if args.striped else 1)
         for trial in range(args.repeats):
             policy = None
             if args.policies:
@@ -404,6 +456,17 @@ def client(args):
                 schedule(args.concurrency, 0.0)
 
             def upload(lane, stream):
+                if args.sharded_upload:
+                    from burst_policy import pack_shared_group
+                    size = (len(rows)+len(streams)-1)//len(streams)
+                    group = upload_rows[lane*size:(lane+1)*size]
+                    if group:
+                        send(stream, pack_shared_group(group))
+                    return
+                if args.compact_burst:
+                    if lane == 0:
+                        send(stream, pack_rows(upload_rows))
+                    return
                 if (policy and policy.prefix_wire) or args.transport_profile == "prefix":
                     from burst_policy import PrefixWire
                     encode = PrefixWire().pack
@@ -430,8 +493,10 @@ def client(args):
             output = links[0].stdout if policy and policy.forwarded_return and links else proc.stdout
             if args.socket_transport:
                 output = return_stream
+            if tls_channels:
+                output = tls_channels[0][1]
             while len(done) < len(rows):
-                packet = read(output)
+                packet = next(race) if race else read(output)
                 elapsed = clock() - start
                 if packet and packet[:1] == b"P":
                     count = packet[1]
@@ -449,7 +514,7 @@ def client(args):
                         done.add(i)
                 if limited and next_row < len(rows) and len(done) > previously_done:
                     schedule(len(done) - previously_done, elapsed)
-            timing = read(output)
+            timing = next(race) if race else read(output)
             if timing[:1] != b"T":
                 raise RuntimeError("Missing worker timing")
             arrival_span, worker_span = struct.unpack("<dd", timing[1:17])
@@ -480,6 +545,16 @@ def client(args):
                     result.pop(key)
             if args.concurrency:
                 result["concurrency"] = args.concurrency
+            if args.compact_burst:
+                result["compact_burst"] = True
+            if args.tls_port:
+                result["tls_return"] = True
+                result["return_copies"] = args.return_copies
+                result["window_return"] = args.window_return
+                result["striped"] = args.striped
+                result["mirror"] = args.mirror
+            if args.sharded_upload:
+                result["sharded_upload"] = True
             if args.socket_transport:
                 result['socket_transport'] = True
             if args.interactive_return:
@@ -503,6 +578,9 @@ def client(args):
             )
         success = True
     finally:
+        for tls_socket, tls_stream in tls_channels:
+            tls_stream.close()
+            tls_socket.close()
         if tunnel is not None:
             tunnel.terminate()
             tunnel.wait()
@@ -531,6 +609,14 @@ if __name__ == "__main__":
     p.add_argument("--profile-steps", action="store_true")
     p.add_argument("--serve", action="store_true")
     p.add_argument("--concurrency", type=int, choices=range(1,101), metavar="1..100")
+    p.add_argument("--mirror", action="store_true", help="Duplicate each stripe on a second connection")
+    p.add_argument("--striped", action="store_true")
+    p.add_argument("--sharded-upload", action="store_true")
+    p.add_argument("--window-return", action="store_true")
+    p.add_argument("--compact-burst", action="store_true", help="Single compressed upload and packed token frames for C=100")
+    p.add_argument("--return-copies", type=int, choices=range(1,13), default=1)
+    p.add_argument("--tls-port", type=int, help="Mapped port for the authenticated TLS return path")
+    p.add_argument("--tls-return", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--capacity", type=int, default=100)
     p.add_argument("--budget", type=int, default=8192)
     p.add_argument("--repeats", type=int, default=3)
@@ -558,6 +644,19 @@ if __name__ == "__main__":
         p.error("Prefix comparison requires a single custom policy in a fresh worker")
     if args.comparison_warmup and not args.policies:
         p.error("Comparison warmup requires a named policy")
+    if args.mirror and (not args.striped or args.return_copies % 2):
+        p.error("Mirroring requires even striped channel count")
+    if args.striped and (args.return_copies < 2 or not (args.tls_port or args.tls_return)):
+        p.error("Striping requires multiple TLS channels")
+    if args.sharded_upload and (args.concurrency != 100 or args.compact_burst):
+        p.error("Sharded upload requires a C=100 burst")
+    if args.window_return and (not (args.tls_port or args.tls_return) or args.return_copies != 1):
+        p.error("Window-based batching requires a single TLS return channel")
+    if args.compact_burst and args.concurrency != 100:
+        p.error("Compact burst requires 100 simultaneous requests")
+    if (args.tls_port or args.tls_return) and (args.concurrency != 100 or args.interactive_return
+            or args.socket_transport or args.external_engine or args.lanes != 4):
+        p.error("TLS trials require the four-lane concurrency-100 variant")
     if args.concurrency and (args.policies != ["wave-prefix"] or args.prefix_trial != "warm-on"
                              or args.profile_steps or args.external_engine):
         p.error("Concurrency sweep requires the primed wave-prefix policy")
@@ -568,6 +667,6 @@ if __name__ == "__main__":
             or args.socket_transport):
         p.error("External comparison requires --policies wire --lanes 4 --group 4 and standard transport")
     if args.serve:
-        serve(args.capacity, args.budget, args.lanes, args.bucket_step, args.policies, args.profile_steps, args.socket_transport, args.comparison_warmup, args.prefix_trial, args.concurrency)
+        serve(args.capacity, args.budget, args.lanes, args.bucket_step, args.policies, args.profile_steps, args.socket_transport, args.comparison_warmup, args.prefix_trial, args.concurrency, args.tls_return, args.return_copies, args.compact_burst, args.window_return, args.striped, args.mirror)
     else:
         client(args)

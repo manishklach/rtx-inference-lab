@@ -25,6 +25,9 @@ The scheduling experiments use a 50,530-input-token burst. The cache experiment 
 
 **One reader versus a full burst.** On a separate 310 W RTX 3090, one stream decoded at **399 tok/s** at the client, or **153 tok/s** including first-token waits. At 100 outstanding requests the client received **3,674 tok/s** in aggregate. Its p99 gap reached **227 ms** while the worker p99 was **16 ms**. The 34 ms confirmation result describes one session. [Concurrency sweep and metric definitions](experiments/concurrency/README.md)
 
+**v0.8.0 delivery experiment.** On a fresh 310 W RTX 3090, striping the remote token stream cut the median client p99 gap from 193 to 46 ms while the worker stayed near 13 ms. Two of four candidate bursts met both the 54 ms gap and 3,500 tok/s targets. Median first-token time improved from 739 to 700 ms in this comparison. [Paired traces, TCP diagnosis and client placement](experiments/v08/README.md)
+
+
 ![Throughput, median user decode speed and worker and client gaps at concurrency 1, 8, 16 and 100](experiments/concurrency/scaling.png)
 
 ## v0.6.0 · Four engines serving the same shared prefix
