@@ -1,0 +1,11 @@
+name, power.limit [W], memory.total [MiB], driver_version
+NVIDIA GeForce RTX 3090, 350.00 W, 24576 MiB, 580.105.08
+Linux 6.5.0-18-generic
+Python 3.12.3
+Name: torch
+Version: 2.8.0+cu128
+Name: transformers
+Version: 4.57.6
+Name: flash_attn
+Version: 2.8.3
+Model name:                         AMD EPYC 7452 32-Core Processor

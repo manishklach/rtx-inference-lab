@@ -4,6 +4,8 @@
 
 How fast can one 24 GB RTX 3090 serve 100 simultaneous Qwen3-0.6B requests, and what does that speed feel like to someone waiting for tokens? This lab follows the path from a dense PyTorch decoder at **106 output tok/s** to a streaming engine above **3,000 output tok/s**. The client records when each token arrives, so a run can improve aggregate throughput while making individual streams less smooth.
 
+[Single-stream long-answer benchmark on RTX 3090: Qwen and Inkling 2 Mini, segment throughput, latency, and raw traces](experiments/long_answers/README.md)
+
 | Question | What the RTX 3090 runs showed |
 |---|---|
 | Where did the first big gain come from? | Only 40.5% of dense decode slots emitted a token. Immediate slot reuse, packed prefill and CUDA graphs together took the client from 106 to 1,157 tok/s. |

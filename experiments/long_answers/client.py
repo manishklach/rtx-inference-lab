@@ -1,0 +1,71 @@
+"""Remote-client trace recorder, with exactly one outstanding prompt."""
+import argparse
+import hashlib
+import json
+import subprocess
+import time
+from pathlib import Path
+
+HERE=Path(__file__).resolve().parent
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--host",required=True)
+    parser.add_argument("--port",required=True)
+    parser.add_argument("--key",required=True)
+    parser.add_argument("--known-hosts",required=True)
+    parser.add_argument("--model",choices=["inkling","qwen"],required=True)
+    parser.add_argument("--repeats",type=int,default=2)
+    args=parser.parse_args()
+    prompts=json.loads((HERE/"prompts.json").read_text(encoding="utf-8"))
+    folder=HERE/"results"/args.model
+    folder.mkdir(parents=True,exist_ok=True)
+    with subprocess.Popen(["ssh","-T","-o","BatchMode=yes","-o","StrictHostKeyChecking=accept-new","-o",
+            "UserKnownHostsFile="+args.known_hosts,"-i",args.key,"-p",args.port,args.host,
+            "cd /tmp/long && HF_HUB_OFFLINE=1 /tmp/final/.venv/bin/python -u worker.py "+args.model],
+            stdin=subprocess.PIPE,stdout=subprocess.PIPE) as proc:
+        try:
+            while True:
+                line=proc.stdout.readline()
+                if not line:
+                    raise RuntimeError("Worker exited before becoming ready")
+                if line.startswith(b'{"ready":true}'):
+                    break
+            for rep in range(1,args.repeats+1):
+                for kind in (list(prompts) if rep%2 else list(reversed(prompts))):
+                    path=folder/f"{kind}-{rep}.json"
+                    if path.exists():
+                        continue
+                    payload=(json.dumps({"prompt":prompts[kind],"limit":8192})+"\n").encode()
+                    start=time.perf_counter()
+                    proc.stdin.write(payload)
+                    proc.stdin.flush()
+                    chunks=[]
+                    while True:
+                        line=proc.stdout.readline()
+                        now=time.perf_counter()-start
+                        if not line:
+                            raise RuntimeError("Worker exited during response")
+                        e=json.loads(line)
+                        if "done" in e:
+                            break
+                        chunks.append([now,e["worker_s"],e["ids"]])
+                    n=sum(len(c[2]) for c in chunks)
+                    if not (n==e["done"]["output_tokens"] and 0<n<=8192):
+                        raise ValueError("Invalid output length")
+                    result=dict(model=args.model,prompt=kind,repeat=rep,cap=8192,chunks=chunks,
+                                prompt_sha256=hashlib.sha256(prompts[kind].encode()).hexdigest(),
+                                completion_receipt_s=now,**e["done"])
+                    tmp=path.with_suffix(".tmp")
+                    tmp.write_text(json.dumps(result,ensure_ascii=True),encoding="utf-8")
+                    tmp.replace(path)
+                    print(args.model,kind,rep,n,result["finish"],round(chunks[-1][0],2),flush=True)
+        finally:
+            proc.stdin.close()
+            if proc.poll() is None:
+                try:
+                    proc.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    proc.terminate()
+if __name__=="__main__":
+    main()
