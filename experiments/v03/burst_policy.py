@@ -177,3 +177,19 @@ class PrefixWire:
         rows = unpack18(packet, request_type)
         self.prefix = rows[0].prompt_ids[:384] if len(rows[0].prompt_ids) >= 384 else None
         return rows
+
+
+def pack_shared_group(rows):
+    """Send the first literal and encode subsequent matching prompts as suffixes."""
+    prefix = rows[0].prompt_ids[:384]
+    if len(prefix) != 384 or any(r.prompt_ids[:384] != prefix for r in rows):
+        return pack18(rows)
+    return b"\x7f" + pack18([rows[0]] + [replace(r, prompt_ids=r.prompt_ids[384:]) for r in rows[1:]])
+
+
+def unpack_shared_group(data, request_type):
+    rows = unpack18(data[1:], request_type)
+    prefix = rows[0].prompt_ids[:384]
+    if len(prefix) != 384:
+        raise ValueError("Invalid literal prefix")
+    return [rows[0]] + [replace(r, prompt_ids=prefix+r.prompt_ids) for r in rows[1:]]
